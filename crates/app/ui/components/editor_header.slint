@@ -1,0 +1,136 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { EditorState, ExportState } from "../editor_state.slint";
+import { TitleBar } from "../title_bar_state.slint";
+import { ClipMenuState } from "../clip_menu_state.slint";
+import { FilesState } from "../files_state.slint";
+import { LookState } from "../look_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { TitleBarAreas } from "title_bar.slint";
+
+/// The way back, the name of the clip and what finishes it. Also the title bar.
+export component EditorHeader inherits Rectangle {
+    in property <bool> compact;
+    /// There is room for the settings of what is chosen.
+    in property <bool> fits-properties;
+    callback show-keys();
+
+    /// Without room for texts, the buttons only have icons.
+    property <bool> is-tight: root.width < 900px;
+
+    property <length> right-start: root.width - max(TitleBar.buttons-width, Theme.space-m) - Theme.space-s - actions.width;
+
+    height: TitleBar.height;
+    vertical-stretch: 0;
+    background: Theme.chrome;
+
+    TitleBarAreas {
+        left-start: back.x;
+        left-end: files.x + files.width;
+        right-start: root.right-start;
+    }
+    back := AppButton {
+        x: Theme.space-m;
+        y: (parent.height - self.height) / 2;
+        width: self.preferred-width;
+        kind: ButtonKind.quiet;
+        icon: @image-url("../icons/back.svg");
+        label: Texts.get("editor.back");
+        clicked => { EditorState.leave(); }
+    }
+    files := AppButton {
+        x: back.x + back.width + Theme.space-xs;
+        y: back.y;
+        width: root.compact ? 0px : self.preferred-width;
+        visible: !root.compact;
+        kind: FilesState.visible ? ButtonKind.veil : ButtonKind.quiet;
+        icon: @image-url("../icons/folder.svg");
+        label: FilesState.visible ? Texts.get("files.hide") : Texts.get("files.show");
+        clicked => { FilesState.visible = !FilesState.visible; }
+    }
+    HorizontalLayout {
+        x: files.x + files.width + Theme.space-s;
+        width: max(0px, root.right-start - self.x - Theme.space-m);
+        spacing: Theme.space-m;
+        alignment: start;
+        Text {
+            text: EditorState.title;
+            color: Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if FilesState.position != "": Text {
+            text: FilesState.position;
+            color: Theme.text-muted;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+        }
+        // Everything that can be undone is kept as a draft.
+        if EditorState.can-undo && !root.is-tight: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 24px;
+                border-radius: 6px;
+                background: Theme.accent-soft;
+                HorizontalLayout {
+                    padding-left: Theme.space-s;
+                    padding-right: Theme.space-s;
+                    Text {
+                        text: Texts.get("clips.draft");
+                        color: Theme.accent-text;
+                        font-size: Theme.font-small;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+    actions := HorizontalLayout {
+        x: root.right-start;
+        y: (parent.height - self.height) / 2;
+        width: self.preferred-width;
+        height: Theme.control-height;
+        spacing: Theme.space-s;
+        AppButton {
+            kind: ButtonKind.quiet;
+            enabled: FilesState.current >= 0;
+            icon: @image-url("../icons/delete.svg");
+            text: root.is-tight ? "" : Texts.get("files.delete");
+            label: Texts.get("files.delete");
+            clicked => { ClipMenuState.ask-delete(FilesState.current); }
+        }
+        AppButton {
+            kind: ButtonKind.quiet;
+            icon: @image-url("../icons/keyboard.svg");
+            text: root.is-tight ? "" : Texts.get("tool.keys");
+            label: Texts.get("editor.keys");
+            clicked => { root.show-keys(); }
+        }
+        AppButton {
+            kind: ButtonKind.quiet;
+            icon: @image-url("../icons/film.svg");
+            text: root.is-tight ? "" : Texts.get("export.options_short");
+            label: Texts.get("export.options");
+            clicked => { ExportState.open-options(); }
+        }
+        AppButton {
+            kind: ButtonKind.primary;
+            icon: @image-url("../icons/export.svg");
+            text: root.is-tight ? "" : self.label;
+            label: ExportState.sound-only ? Texts.get("export.sound_start") : Texts.get("editor.export");
+            clicked => { ExportState.start(); }
+        }
+        if root.fits-properties: AppButton {
+            kind: LookState.shows-properties ? ButtonKind.veil : ButtonKind.quiet;
+            icon: @image-url("../icons/settings.svg");
+            label: LookState.shows-properties ? Texts.get("setting.hide") : Texts.get("setting.show");
+            clicked => {
+                LookState.shows-properties = !LookState.shows-properties;
+                LookState.changed();
+            }
+        }
+    }
+}

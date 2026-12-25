@@ -1,0 +1,116 @@
+import { MarkView } from "components/mark_sign.slint";
+import { Theme } from "theme.slint";
+
+/// How loud clips are heard here. No file changes with it.
+export global PreviewSound {
+    /// From 0 to 1.
+    in-out property <float> volume: 1;
+    in-out property <bool> muted;
+    callback changed();
+
+    public function choose(volume: float) {
+        self.volume = volume;
+        self.muted = false;
+        self.changed();
+    }
+
+    public function toggle() {
+        self.muted = !self.muted;
+        self.changed();
+    }
+}
+
+/// The page that plays a clip without changing it.
+export global ViewerState {
+    in property <string> title;
+    /// Such as `Replay · 22.12.2026 21:38 · 150 MB · 0:30`.
+    in property <string> details;
+    in property <image> picture;
+    in property <bool> is-playing;
+    in property <string> time;
+    in property <string> total;
+    /// From 0 at the start to 1 at the end.
+    in property <float> progress;
+    in property <[MarkView]> marks;
+    in property <bool> is-full-screen;
+    in-out property <float> speed: 1;
+
+    /// What the mouse points at on the bar with the time.
+    in property <image> hover-picture;
+    in property <string> hover-time;
+
+    /// Something is being chosen to cut it out. Its ends are from 0 to 1.
+    in property <bool> is-trimming;
+    in property <float> trim-start;
+    in property <float> trim-end: 1;
+    in property <string> trim-length;
+    in-out property <int> size-choice;
+    in property <[bool]> possible-sizes;
+    /// The picture is copied as it is, and the most pictures per second.
+    in-out property <bool> only-copy;
+    in-out property <int> fps-choice;
+    /// Which of them change nothing, because the clip has no more.
+    in property <[bool]> useless-rates;
+    out property <bool> lowers-rate: root.fps-choice != 0 && !root.useless-rates[root.fps-choice];
+    /// The picture cannot stay as it is.
+    out property <bool> encodes: root.size-choice != 0 || root.lowers-rate;
+    out property <bool> is-lossless: root.only-copy && !root.encodes;
+    /// A choice was made and must be remembered.
+    callback choices-changed();
+    in property <bool> is-cutting;
+    in property <float> cut-progress;
+
+    /// The clip in the list of all clips, or -1.
+    in property <int> current: -1;
+    /// Such as `3 / 18`, within the clips that were listed.
+    in property <string> position;
+    in property <bool> is-favourite;
+    in property <bool> has-previous;
+    in property <bool> has-next;
+
+    /// Choosing what to cut out needs two more rows.
+    out property <length> controls-height: root.is-trimming ? 98px + 2 * Theme.control-height + Theme.space-s : 84px;
+
+    // Measured by the page.
+    in-out property <length> picture-width;
+    in-out property <length> picture-height;
+    callback resized();
+
+    callback leave();
+    callback toggle-play();
+    callback jump(seconds: int);
+    callback scrub(at: float);
+    callback scrub-done();
+    callback go-to-mark(index: int);
+    callback point-at(at: float);
+    callback speed-changed();
+    callback start-trim();
+    /// Also stops a running cut.
+    callback end-trim();
+    callback trim(is-end: bool, at: float);
+    /// Cuts at the time that is shown.
+    callback trim-here(is-end: bool);
+    callback cut();
+    /// Plays the clip next to this one.
+    callback go(forward: bool);
+    callback toggle-full-screen();
+    callback edit();
+    callback copy();
+    callback toggle-favourite();
+    callback show-in-folder();
+
+    public function choose-lossless(only-copy: bool) {
+        self.only-copy = only-copy;
+        self.choices-changed();
+    }
+
+    public function choose-rate(index: int) {
+        self.fps-choice = index;
+        self.choices-changed();
+    }
+
+    public function next-speed() {
+        self.speed = self.speed == 1 ? 1.5 : self.speed == 1.5 ? 2 : self.speed == 2 ? 0.5 : 1;
+        self.speed-changed();
+    }
+}

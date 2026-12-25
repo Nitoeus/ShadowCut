@@ -1,0 +1,231 @@
+// What the window shows. The Rust side fills these values and handles the
+// callbacks; the pages only read and call.
+
+import { ClipSign, SoundKind, Theme } from "theme.slint";
+
+/// The viewer plays one of the clips, so it is not in the menu.
+export enum Page { record, clips, settings, editor, viewer }
+
+export enum Connection { connecting, online, offline }
+
+export global AppState {
+    in-out property <Page> page: Page.record;
+    in-out property <length> window-height;
+    in property <Connection> connection: Connection.connecting;
+    in property <bool> recording;
+    in property <string> recording-time;
+    in property <bool> replay-running;
+    in property <bool> microphone-open;
+
+    public function open(page: Page) {
+        self.page = page;
+        self.page-opened(page);
+    }
+
+    callback page-opened(page: Page);
+    callback toggle-recording();
+    callback save-replay();
+    callback connect-again();
+}
+
+/// A setting with a fixed list of values.
+export enum ChoiceId {
+    monitor,
+    resolution,
+    fps,
+    bitrate,
+    codec,
+    replay-length,
+    replay-storage,
+    microphone,
+    language,
+}
+
+export enum ToggleId { replay, others, cursor, autostart, notices }
+
+export enum HotkeyId { none, record, replay, microphone, mark }
+
+export struct Choice {
+    options: [string],
+    index: int,
+}
+
+/// One audio track of a recording.
+export struct TrackRow {
+    name: string,
+    /// Fits where many names are next to each other.
+    short-name: string,
+    kind: SoundKind,
+    /// The color of the app, if it is one.
+    brand: color,
+    on: bool,
+}
+
+export global SettingsState {
+    /// The part of the settings that is open.
+    in-out property <int> tab;
+    // The numbers of the parts, in the order of their list.
+    out property <int> video-tab: 0;
+    out property <int> sound-tab: 1;
+    out property <int> replay-tab: 2;
+    out property <int> hotkeys-tab: 3;
+    out property <int> general-tab: 4;
+    out property <int> about-tab: 5;
+
+    in property <Choice> monitor;
+    in property <Choice> resolution;
+    in property <Choice> fps;
+    in property <Choice> bitrate;
+    in property <Choice> codec;
+    in property <Choice> replay-length;
+    in property <Choice> replay-storage;
+    in property <Choice> microphone;
+    in property <Choice> language;
+
+    in property <bool> replay-enabled;
+    in property <bool> show-cursor;
+    in property <bool> autostart;
+    in property <bool> notices;
+
+    /// In the order of the recording.
+    in property <[TrackRow]> tracks;
+    /// Running apps that could get a track of their own.
+    in property <[string]> available-apps;
+
+    in property <string> output-folder;
+    /// Such as `2560 × 1440 · 60 FPS · 40 Mbps`.
+    in property <string> video-specs;
+    in property <string> size-per-minute;
+    in property <string> replay-description;
+    in property <string> replay-save;
+    /// Such as `Last 30 s`, for the top line.
+    in property <string> replay-short;
+
+    in property <string> record-hotkey;
+    in property <string> replay-hotkey;
+    in property <string> microphone-hotkey;
+    in property <string> mark-hotkey;
+    in property <bool> microphone-uses-key;
+    /// The hotkey that waits for a key press.
+    in property <HotkeyId> waiting: HotkeyId.none;
+
+    in property <string> app-version;
+
+    callback choose(id: ChoiceId, index: int);
+    callback toggle(id: ToggleId, on: bool);
+    callback add-app(name: string);
+    callback remove-app(name: string);
+    callback move-track(from: int, to: int);
+    callback find-apps();
+    callback change-hotkey(id: HotkeyId);
+    callback clear-hotkey(id: HotkeyId);
+    callback change-folder();
+    callback quit-everything();
+}
+
+export struct Clip {
+    /// Its place in the list of all clips.
+    id: int,
+    /// The day, above its first clip.
+    heading: string,
+    title: string,
+    /// Such as `Replay · 22.12.2026 21:38 · 150 MB`.
+    details: string,
+    /// Such as `0:30`, or empty until it is known.
+    length: string,
+    kind: ClipSign,
+    /// Something was already cut from it.
+    was-cut: bool,
+    has-draft: bool,
+    selected: bool,
+    favourite: bool,
+    preview: image,
+}
+
+/// Clips next to each other, below the name of their day.
+export struct ClipLine {
+    heading: string,
+    clips: [Clip],
+}
+
+export struct GameView {
+    key: string,
+    title: string,
+    /// How many clips there are, and their size.
+    details: string,
+    cover: image,
+    /// The icon of the game or app, if Windows knows it.
+    icon: image,
+    /// Stays in front of the others.
+    pinned: bool,
+}
+
+export global ClipsState {
+    in property <bool> has-clips;
+    in property <[GameView]> games;
+    /// What the user searches for, of one game or of all.
+    in property <[ClipLine]> lines;
+    /// Only the newest one, or nothing.
+    in property <[Clip]> latest;
+    /// Those right before it, for the record page.
+    in property <[Clip]> recent;
+    /// How many clips there are in all folders, and their size.
+    in property <string> summary;
+    in property <int> selected-count;
+    /// Such as `3 clips selected`.
+    in property <string> selected-text;
+
+    /// The key of the open folder, or empty for all clips.
+    in-out property <string> game;
+    /// The place of a folder in the row that must become visible, or 0.
+    in-out property <int> revealed;
+    /// The open folder has no clips at all.
+    in property <bool> is-folder-empty;
+
+    in-out property <string> search;
+    /// 0 shows all, then follow replays, recordings, cut clips and favourites.
+    in-out property <int> kind;
+    out property <int> cuts: 3;
+    out property <int> favourites: 4;
+
+    /// How many clips of the open folder can go, because they were already cut.
+    in property <int> originals-count;
+    /// Such as `3 clips already have a cut version · 2.1 GB`.
+    in property <string> originals-text;
+
+    /// How many clips fit next to each other.
+    callback fit(columns: int);
+    /// The user wants to see other clips.
+    callback changed();
+    /// An empty key shows the clips of all games.
+    callback open-game(key: string);
+    callback choose-cover(game: string);
+    /// The folder of a game. An empty key stands for the one with all games.
+    callback open-folder(game: string);
+    callback refresh();
+    callback edit(id: int);
+    callback play(id: int);
+    /// Gives a clip a star, or takes it away.
+    callback toggle-favourite(id: int);
+    /// Selects a clip, or lets it go again.
+    callback select(id: int);
+    callback select-all();
+    callback select-none();
+}
+
+/// A short message at the bottom of the window.
+export global Toast {
+    in-out property <bool> visible;
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> is-problem;
+    in property <bool> has-file;
+    /// The file can be played.
+    in property <bool> is-video;
+    in property <bool> can-undo;
+
+    callback show-file();
+    callback play();
+    callback copy();
+    callback undo();
+}

@@ -1,0 +1,85 @@
+import { Theme } from "../theme.slint";
+
+/// Goes from 0 to 1 once something new is on the screen. Its first picture may
+/// take long to draw, which must not use up the time of the animation.
+export component Entrance inherits Rectangle {
+    /// Goes back to 0 instead.
+    in property <bool> leaves;
+    out property <float> progress: root.is-drawn && !root.leaves ? 1 : 0;
+    property <bool> is-drawn;
+    property <float> start;
+
+    animate progress { duration: root.leaves ? Theme.quick : Theme.calm; easing: ease-out-quart; }
+
+    // Without a value to start from, there would be no animation.
+    init => { root.start = root.progress; }
+    Timer {
+        interval: 16ms;
+        running: !root.is-drawn;
+        triggered => { root.is-drawn = true; }
+    }
+}
+
+/// Keeps something a little longer, so it can leave as softly as it came.
+export component Linger inherits Rectangle {
+    in property <bool> wanted;
+    out property <bool> present: root.wanted || root.rest > 0;
+    property <float> rest: root.wanted ? 1 : 0;
+
+    visible: false;
+    width: 0px;
+    height: 0px;
+    animate rest { duration: Theme.quick; }
+}
+
+/// Which page was open last, so the next one comes from the right side.
+global PageOrder {
+    in-out property <int> last;
+}
+
+/// Lets a new page slide and fade into its place, from the side where its name
+/// is in the top bar.
+export component PageLayer inherits Rectangle {
+    in property <int> order;
+
+    property <float> direction;
+
+    init => {
+        root.direction = root.order > PageOrder.last ? 1 : root.order < PageOrder.last ? -1 : 0;
+        PageOrder.last = root.order;
+    }
+
+    entrance := Entrance { }
+    Rectangle {
+        x: root.direction * (1 - entrance.progress) * Theme.slide;
+        width: 100%;
+        height: 100%;
+        @children
+    }
+    // Quicker to draw than a page that is transparent itself.
+    Rectangle {
+        visible: entrance.progress < 1;
+        background: Theme.background.with-alpha(1 - entrance.progress);
+    }
+}
+
+/// Lets a new part of a page rise and fade into its place.
+export component PartLayer inherits Rectangle {
+    // The place of the content is not left to the layout, so neither is its size.
+    min-height: content.min-height;
+    preferred-height: content.preferred-height;
+
+    entrance := Entrance { }
+    content := VerticalLayout {
+        y: (1 - entrance.progress) * Theme.rise;
+        width: 100%;
+        height: 100%;
+        spacing: Theme.space-l;
+        alignment: start;
+        @children
+    }
+    Rectangle {
+        visible: entrance.progress < 1;
+        background: Theme.background.with-alpha(1 - entrance.progress);
+    }
+}

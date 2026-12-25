@@ -1,0 +1,91 @@
+import { Theme } from "../theme.slint";
+import { Floating } from "floating.slint";
+import { Entrance } from "transition.slint";
+
+/// A question in front of the page.
+export component Dialog inherits Rectangle {
+    in property <string> title;
+
+    /// The question was answered and is about to disappear. Nothing may be
+    /// answered twice.
+    in property <bool> closing;
+
+    background: Theme.scrim.with-alpha(0.5 * entrance.progress);
+
+    entrance := Entrance { leaves: root.closing; }
+    // Keeps clicks away from the page below.
+    TouchArea { }
+
+    Floating {
+        width: min(440px, root.width - 2 * Theme.space-m);
+        height: min(content.preferred-height, root.height - 2 * Theme.space-s);
+        y: (root.height - self.height) / 2 + (1 - entrance.progress) * Theme.rise;
+        opacity: entrance.progress;
+
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-m;
+            alignment: start;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            @children
+        }
+    }
+    if root.closing: TouchArea { }
+}
+
+/// One of several choices, with an explanation.
+export component Option inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> chosen;
+    callback clicked();
+
+    height: content.preferred-height;
+    border-radius: Theme.radius;
+    border-width: focus.has-focus || root.chosen ? 2px : 0px;
+    border-color: focus.has-focus ? Theme.focus : Theme.accent;
+    background: root.chosen ? Theme.accent-soft : touch.has-hover ? Theme.control-hover : Theme.control;
+
+    accessible-role: radio-button;
+    accessible-label: root.title + ". " + root.hint;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    content := VerticalLayout {
+        padding: Theme.space-s;
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-m;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: Theme.font-body;
+        }
+        Text {
+            text: root.hint;
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}

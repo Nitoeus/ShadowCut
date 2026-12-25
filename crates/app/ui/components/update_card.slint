@@ -1,0 +1,46 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { UpdateStage, UpdateState } from "../update_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { Card, SettingRow } from "layout.slint";
+
+/// Tells whether there is a newer version, and installs it when asked to.
+export component UpdateCard inherits Card {
+    property <bool> downloads: UpdateState.stage == UpdateStage.downloading;
+
+    SettingRow {
+        icon: UpdateState.is-new ? @image-url("../icons/download.svg") : @image-url("../icons/check.svg");
+        title: UpdateState.stage == UpdateStage.checking ? Texts.get("update.checking")
+            : UpdateState.stage == UpdateStage.check-failed ? Texts.get("update.check_failed")
+            : UpdateState.stage == UpdateStage.latest ? Texts.get("update.latest")
+            : UpdateState.is-new ? Texts.fill("update.available", "version", UpdateState.version, Texts.version)
+            : Texts.get("update.title");
+        hint: root.downloads ? Texts.fill("update.downloading", "percent", Texts.percent(UpdateState.progress), Texts.version)
+            : !UpdateState.is-new ? Texts.get("update.hint")
+            : UpdateState.installs ? Texts.get("update.install_hint")
+            : Texts.get("update.page_hint");
+
+        if UpdateState.is-new: AppButton {
+            kind: ButtonKind.primary;
+            enabled: !root.downloads;
+            text: UpdateState.installs ? Texts.get("update.install") : Texts.get("update.open_page");
+            clicked => { UpdateState.install(); }
+        }
+        if !UpdateState.is-new: AppButton {
+            enabled: UpdateState.stage != UpdateStage.checking;
+            text: Texts.get("update.check");
+            clicked => { UpdateState.check(); }
+        }
+    }
+    if root.downloads: Rectangle {
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.control;
+        Rectangle {
+            x: 0px;
+            width: parent.width * UpdateState.progress;
+            border-radius: 2px;
+            background: Theme.accent;
+        }
+    }
+}

@@ -1,0 +1,383 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { AppState, Page } from "../state.slint";
+import { ExportOptions } from "../components/export_options.slint";
+import { AddClipState, EditorState, ExportState, Leaving } from "../editor_state.slint";
+import { EditorHeader } from "../components/editor_header.slint";
+import { AppButton, ButtonKind } from "../components/button.slint";
+import { Card, IconBadge } from "../components/layout.slint";
+import { ShortcutsDialog } from "../components/shortcuts.slint";
+import { Dialog } from "../components/dialog.slint";
+import { Timeline } from "../components/timeline.slint";
+import { TimelineTools } from "../components/timeline_tools.slint";
+import { Transport } from "../components/transport.slint";
+import { MenuKind, OpenMenu } from "../components/menu.slint";
+import { ClipDrag } from "../clip_drag_state.slint";
+import { ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { FilesState } from "../files_state.slint";
+import { FilesPanel } from "../components/files_panel.slint";
+import { PropertiesPanel } from "../components/properties_panel.slint";
+import { Preview } from "../components/preview.slint";
+import { Splitter } from "../components/splitter.slint";
+import { LookState } from "../look_state.slint";
+import { Linger } from "../components/transition.slint";
+import { AddClipDialog } from "../components/add_clip.slint";
+
+/// How far the export is.
+component ExportDialog inherits Dialog {
+    title: Texts.get("editor.export");
+
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        Text {
+            text: Texts.get("editor.new_length");
+            color: Theme.text-muted;
+            font-size: Theme.font-body;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: ExportState.new-length;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+        }
+    }
+    Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.control;
+        accessible-role: progress-indicator;
+        accessible-label: Texts.get("editor.export");
+        accessible-value: round(ExportState.progress * 100);
+        Rectangle {
+            x: 0;
+            width: parent.width * ExportState.progress;
+            border-radius: 3px;
+            background: Theme.accent;
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        AppButton {
+            text: Texts.get("clips.delete_no");
+            clicked => {
+                if (!root.closing) {
+                    ExportState.cancel();
+                }
+            }
+        }
+    }
+}
+component LeaveDialog inherits Dialog {
+    title: Texts.get("editor.leave_confirm");
+
+    Text {
+        text: Texts.get("editor.leave_hint");
+        color: Theme.text-muted;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        alignment: end;
+        AppButton {
+            text: Texts.get("editor.stay");
+            clicked => { EditorState.leaving = Leaving.no; }
+        }
+        AppButton {
+            kind: ButtonKind.danger;
+            text: Texts.get("editor.leave");
+            clicked => {
+                if (!root.closing) {
+                    EditorState.leave-anyway();
+                }
+            }
+        }
+    }
+}
+
+export component EditorPage inherits Rectangle {
+    property <bool> compact: root.width < 720px;
+    property <bool> shows-keys;
+    property <length> files-width: LookState.files-width <= 0px ? min(270px, root.width * 0.27)
+        : max(190px, min(520px, root.width * (root.has-properties ? 0.33 : 0.5), LookState.files-width));
+    property <bool> fits-properties: root.width >= (FilesState.visible ? 900px : 720px);
+    property <bool> has-properties: root.fits-properties && LookState.shows-properties;
+    // The preview keeps some room.
+    property <length> properties-width: max(230px, min(LookState.properties-width <= 0px ? 310px : LookState.properties-width,
+        460px, root.width - (FilesState.visible ? root.files-width : 0px) - 420px));
+    property <int> typing-ended: EditorState.typing-ended;
+    property <bool> has-dialog: OpenMenu.kind != MenuKind.none || ClipMenuState.question != ClipQuestion.none || ExportState.visible || ExportState.options-visible || AddClipState.visible || EditorState.leaving != Leaving.no || root.shows-keys;
+
+    function close-dialog() {
+        if (OpenMenu.kind != MenuKind.none) {
+            OpenMenu.close();
+        } else if (ClipMenuState.question != ClipQuestion.none) {
+            ClipMenuState.question = ClipQuestion.none;
+        } else if (EditorState.leaving != Leaving.no) {
+            EditorState.leaving = Leaving.no;
+        } else if (ExportState.options-visible) {
+            ExportState.options-visible = false;
+        } else if (AddClipState.visible) {
+            AddClipState.visible = false;
+        } else if (root.shows-keys) {
+            root.shows-keys = false;
+        } else {
+            ExportState.cancel();
+        }
+    }
+
+    init => { keys.focus(); }
+    changed typing-ended => { keys.focus(); }
+    // Whatever had the focus is gone with the dialog, and with it all keys.
+    changed has-dialog => {
+        if (!root.has-dialog) {
+            keys.focus();
+        }
+    }
+
+    // Keys reach this after the focused button did not want them.
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (root.has-dialog) {
+                if (event.text == Key.Escape) {
+                    root.close-dialog();
+                    return accept;
+                }
+                return reject;
+            }
+            if (event.modifiers.control) {
+                if (event.text == "y" || (event.modifiers.shift && (event.text == "z" || event.text == "Z"))) {
+                    EditorState.redo();
+                    return accept;
+                }
+                if (event.text == "z") {
+                    EditorState.undo();
+                } else if (event.text == "a") {
+                    EditorState.select-all();
+                } else if (event.text == "c") {
+                    EditorState.copy();
+                } else if (event.text == "x") {
+                    EditorState.copy();
+                    EditorState.delete-selection();
+                } else if (event.text == "v") {
+                    EditorState.paste();
+                } else if (event.text == "d") {
+                    EditorState.duplicate();
+                } else if (event.text == "+" || event.text == "=") {
+                    EditorState.zoom(1.5, -1);
+                } else if (event.text == "-") {
+                    EditorState.zoom(1 / 1.5, -1);
+                } else {
+                    return reject;
+                }
+                return accept;
+            }
+            if (event.text == " ") {
+                EditorState.toggle-play();
+            } else if (event.text == Key.PageUp || event.text == Key.PageDown) {
+                FilesState.go(event.text == Key.PageDown);
+            } else if (event.text == Key.Delete && event.modifiers.shift) {
+                if (FilesState.current >= 0) {
+                    ClipMenuState.ask-delete(FilesState.current);
+                }
+            } else if (event.text == Key.Delete || event.text == Key.Backspace) {
+                EditorState.delete-selection();
+            } else if (event.text == Key.Escape) {
+                EditorState.clear-selection();
+            } else if (event.text == Key.LeftArrow) {
+                EditorState.step(false, event.modifiers.shift);
+            } else if (event.text == Key.RightArrow) {
+                EditorState.step(true, event.modifiers.shift);
+            } else if (event.text == Key.UpArrow) {
+                EditorState.go-to-cut(false);
+            } else if (event.text == Key.DownArrow) {
+                EditorState.go-to-cut(true);
+            } else if (event.text == Key.Home) {
+                EditorState.go-to-edge(false);
+            } else if (event.text == Key.End) {
+                EditorState.go-to-edge(true);
+            } else if (event.text == "i" || event.text == "ı" || event.text == "I") {
+                EditorState.trim-here(false);
+            } else if (event.text == "o" || event.text == "O") {
+                EditorState.trim-here(true);
+            } else if (event.text == "s" || event.text == "S") {
+                EditorState.split-here();
+            } else if (event.text == "q" || event.text == "Q") {
+                EditorState.delete-side(false);
+            } else if (event.text == "w" || event.text == "W") {
+                EditorState.delete-side(true);
+            } else if (event.text == "k" || event.text == "K") {
+                EditorState.toggle-link();
+            } else if (event.text == "n" || event.text == "N") {
+                EditorState.toggle-magnet();
+            } else if ((event.text == "z" || event.text == "Z") && event.modifiers.shift) {
+                EditorState.fit();
+            } else if (event.text == "l" || event.text == "L") {
+                EditorState.toggle-loop();
+            } else if (event.text == "z" || event.text == "Z") {
+                EditorState.add-zoom();
+            } else if (event.text == "p" || event.text == "P") {
+                EditorState.save-picture();
+            } else if (event.text == "?" || event.text == Key.F1) {
+                root.shows-keys = true;
+            } else {
+                return reject;
+            }
+            return accept;
+        }
+
+        if EditorState.has-clip: VerticalLayout {
+            EditorHeader {
+                compact: root.compact;
+                fits-properties: root.fits-properties;
+                show-keys => { root.shows-keys = true; }
+            }
+            VerticalLayout {
+                padding: Theme.space-m;
+
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    if FilesState.visible && !root.compact: FilesPanel {
+                        width: root.files-width;
+                    }
+                    if FilesState.visible && !root.compact: Splitter {
+                        is-upright: true;
+                        width: Theme.space-s;
+                        pulled(distance) => { LookState.files-width = root.files-width + distance; }
+                        released => { LookState.changed(); }
+                        reset => {
+                            LookState.files-width = 0px;
+                            LookState.changed();
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.space-s;
+                        Preview {
+                            vertical-stretch: 1;
+                            min-height: 80px;
+                        }
+                        Transport {
+                            compact: root.compact;
+                            has-panel: root.has-properties;
+                        }
+                    }
+                    if root.has-properties: Splitter {
+                        is-upright: true;
+                        width: Theme.space-s;
+                        pulled(distance) => { LookState.properties-width = root.properties-width - distance; }
+                        released => { LookState.changed(); }
+                        reset => {
+                            LookState.properties-width = 0px;
+                            LookState.changed();
+                        }
+                    }
+                    if root.has-properties: PropertiesPanel {
+                        width: root.properties-width;
+                    }
+                }
+                Splitter {
+                    height: Theme.space-s;
+                    pulled(distance) => { LookState.timeline-height = max(1px, timeline.height - distance); }
+                    released => { LookState.changed(); }
+                    reset => {
+                        LookState.timeline-height = 0px;
+                        LookState.changed();
+                    }
+                }
+                Rectangle {
+                    property <length> top: self.absolute-position.y;
+                    init => { ClipDrag.timeline-y = self.top; }
+                    changed top => { ClipDrag.timeline-y = self.top; }
+
+                    vertical-stretch: 0;
+                    background: Theme.surface;
+                    border-radius: Theme.radius-large;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        padding-top: Theme.space-s;
+                        spacing: Theme.space-s;
+                        TimelineTools { has-sliders: !root.has-properties; }
+                        timeline := Timeline {
+                            vertical-stretch: 0;
+                            height: LookState.timeline-height <= 0px ? min(self.natural-height, root.height * 0.45)
+                                : min(self.largest-height, max(root.height * 0.45, root.height - 380px), max(110px, LookState.timeline-height));
+                            labels-width: root.compact ? 156px : 210px;
+                        }
+                    }
+                    if ClipDrag.in-editor: Rectangle {
+                        border-radius: Theme.radius-large;
+                        background: ClipDrag.over-timeline ? Theme.accent.with-alpha(0.9) : Theme.surface.with-alpha(0.85);
+                        animate background { duration: Theme.quick; }
+                        Text {
+                            text: Texts.get("files.drop");
+                            color: ClipDrag.over-timeline ? Theme.on-accent : Theme.text;
+                            font-size: Theme.font-title;
+                            font-weight: 600;
+                        }
+                    }
+                }
+            }
+        }
+        if !EditorState.has-clip: Rectangle {
+            Card {
+                width: min(440px, parent.width - 2 * Theme.space-xl);
+                height: empty-body.preferred-height + 2 * Theme.space-l;
+                empty-body := VerticalLayout {
+                    spacing: Theme.space-m;
+                    alignment: center;
+                    HorizontalLayout {
+                        alignment: center;
+                        IconBadge {
+                            icon: @image-url("../icons/scissors.svg");
+                            tint: Theme.accent-soft;
+                            foreground: Theme.accent-text;
+                            size: 48px;
+                            icon-size: 22px;
+                        }
+                    }
+                    Text {
+                        text: Texts.get("editor.empty");
+                        color: Theme.text;
+                        font-size: Theme.font-heading;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: Texts.get("editor.empty_hint");
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        padding-top: Theme.space-xs;
+                        AppButton {
+                            kind: ButtonKind.primary;
+                            icon: @image-url("../icons/clips.svg");
+                            text: Texts.get("editor.pick_clip");
+                            clicked => { AppState.open(Page.clips); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    keys-linger := Linger { wanted: root.shows-keys; }
+    add-linger := Linger { wanted: AddClipState.visible; }
+    export-linger := Linger { wanted: ExportState.visible; }
+    options-linger := Linger { wanted: ExportState.options-visible; }
+    leave-linger := Linger { wanted: EditorState.leaving != Leaving.no; }
+    if keys-linger.present: ShortcutsDialog {
+        closing: !keys-linger.wanted;
+        close => { root.shows-keys = false; }
+    }
+    if add-linger.present: AddClipDialog { closing: !add-linger.wanted; }
+    if options-linger.present: ExportOptions { closing: !options-linger.wanted; }
+    if export-linger.present: ExportDialog { closing: !export-linger.wanted; }
+    if leave-linger.present: LeaveDialog { closing: !leave-linger.wanted; }
+}

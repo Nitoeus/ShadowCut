@@ -1,0 +1,356 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { PartLayer } from "../components/transition.slint";
+import { Texts } from "../texts.slint";
+import { LookState } from "../look_state.slint";
+import { AppState, Choice, ChoiceId, HotkeyId, SettingsState, ToggleId } from "../state.slint";
+import { AppButton, ButtonKind } from "../components/button.slint";
+import { Toggle } from "../components/toggle.slint";
+import { Dropdown } from "../components/dropdown.slint";
+import { Card, Divider, KeyLabel, PageFrame, SettingRow } from "../components/layout.slint";
+import { SettingsNav } from "../components/settings_nav.slint";
+import { TracksCard } from "../components/tracks.slint";
+import { UpdateCard } from "../components/update_card.slint";
+
+component ChoiceRow inherits SettingRow {
+    in property <ChoiceId> id;
+    in property <Choice> choice;
+
+    Dropdown {
+        label: root.title;
+        options: root.choice.options;
+        index: root.choice.index;
+        chosen(index) => { SettingsState.choose(root.id, index); }
+    }
+}
+
+component ToggleRow inherits SettingRow {
+    in property <ToggleId> id;
+    in property <bool> on;
+
+    Toggle {
+        label: root.title;
+        on: root.on;
+        toggled(on) => { SettingsState.toggle(root.id, on); }
+    }
+}
+
+component HotkeyRow inherits SettingRow {
+    in property <HotkeyId> id;
+    in property <string> hotkey;
+    property <bool> waiting: SettingsState.waiting == root.id;
+
+    KeyLabel {
+        text: root.waiting ? Texts.get("settings.hotkey_press") : root.hotkey == "" ? Texts.get("settings.hotkey_none") : root.hotkey;
+        highlighted: root.waiting;
+    }
+    AppButton {
+        enabled: SettingsState.waiting == HotkeyId.none;
+        text: Texts.get("settings.hotkey_change");
+        label: root.title + ": " + self.text;
+        clicked => { SettingsState.change-hotkey(root.id); }
+    }
+    AppButton {
+        enabled: SettingsState.waiting == HotkeyId.none && root.hotkey != "";
+        kind: ButtonKind.quiet;
+        icon: @image-url("../icons/close.svg");
+        label: root.title + ": " + Texts.get("audio.remove");
+        clicked => { SettingsState.clear-hotkey(root.id); }
+    }
+}
+
+component SourceCard inherits Card {
+    title: Texts.get("video.what");
+    hint: AppState.recording ? Texts.get("settings.after_recording") : "";
+
+    ChoiceRow {
+        title: Texts.get("video.monitor");
+        icon: @image-url("../icons/monitor.svg");
+        id: ChoiceId.monitor;
+        choice: SettingsState.monitor;
+    }
+    Divider { }
+    ToggleRow {
+        title: Texts.get("video.cursor");
+        icon: @image-url("../icons/camera.svg");
+        id: ToggleId.cursor;
+        on: SettingsState.show-cursor;
+    }
+}
+
+component QualityCard inherits Card {
+    title: Texts.get("video.quality");
+    remark: SettingsState.size-per-minute;
+
+    ChoiceRow {
+        title: Texts.get("video.resolution");
+        icon: @image-url("../icons/monitor.svg");
+        id: ChoiceId.resolution;
+        choice: SettingsState.resolution;
+    }
+    Divider { }
+    ChoiceRow {
+        title: Texts.get("video.fps");
+        hint: Texts.get("video.fps_hint");
+        icon: @image-url("../icons/play.svg");
+        id: ChoiceId.fps;
+        choice: SettingsState.fps;
+    }
+    Divider { }
+    ChoiceRow {
+        title: Texts.get("video.bitrate");
+        hint: Texts.get("video.bitrate_hint");
+        icon: @image-url("../icons/picture.svg");
+        id: ChoiceId.bitrate;
+        choice: SettingsState.bitrate;
+    }
+    Divider { }
+    ChoiceRow {
+        title: Texts.get("video.codec");
+        hint: Texts.get("video.codec_hint");
+        icon: @image-url("../icons/clips.svg");
+        id: ChoiceId.codec;
+        choice: SettingsState.codec;
+    }
+}
+
+component MicrophoneCard inherits Card {
+    title: Texts.get("audio.microphone");
+
+    ChoiceRow {
+        title: Texts.get("audio.microphone_when");
+        icon: @image-url("../icons/microphone.svg");
+        id: ChoiceId.microphone;
+        choice: SettingsState.microphone;
+    }
+    if SettingsState.microphone-uses-key: Divider { }
+    if SettingsState.microphone-uses-key: HotkeyRow {
+        title: Texts.get("audio.microphone_key");
+        icon: @image-url("../icons/keyboard.svg");
+        id: HotkeyId.microphone;
+        hotkey: SettingsState.microphone-hotkey;
+    }
+}
+
+component ReplayCard inherits Card {
+    ToggleRow {
+        title: Texts.get("settings.replay_on");
+        hint: SettingsState.replay-description;
+        icon: @image-url("../icons/replay.svg");
+        id: ToggleId.replay;
+        on: SettingsState.replay-enabled;
+    }
+    Divider { }
+    ChoiceRow {
+        title: Texts.get("settings.replay_length");
+        icon: @image-url("../icons/replay.svg");
+        id: ChoiceId.replay-length;
+        choice: SettingsState.replay-length;
+    }
+    Divider { }
+    ChoiceRow {
+        title: Texts.get("settings.replay_storage");
+        hint: Texts.get("settings.replay_storage_hint");
+        icon: @image-url("../icons/clips.svg");
+        id: ChoiceId.replay-storage;
+        choice: SettingsState.replay-storage;
+    }
+}
+
+component HotkeysCard inherits Card {
+    HotkeyRow {
+        title: Texts.get("settings.hotkey_record");
+        icon: @image-url("../icons/record.svg");
+        id: HotkeyId.record;
+        hotkey: SettingsState.record-hotkey;
+    }
+    Divider { }
+    HotkeyRow {
+        title: Texts.get("settings.hotkey_mark");
+        hint: Texts.get("settings.hotkey_mark_hint");
+        icon: @image-url("../icons/mark.svg");
+        id: HotkeyId.mark;
+        hotkey: SettingsState.mark-hotkey;
+    }
+    Divider { }
+    HotkeyRow {
+        title: Texts.get("settings.hotkey_replay");
+        icon: @image-url("../icons/replay.svg");
+        id: HotkeyId.replay;
+        hotkey: SettingsState.replay-hotkey;
+    }
+    Divider { }
+    HotkeyRow {
+        title: Texts.get("settings.hotkey_microphone");
+        icon: @image-url("../icons/microphone.svg");
+        id: HotkeyId.microphone;
+        hotkey: SettingsState.microphone-hotkey;
+    }
+}
+
+component GeneralCard inherits Card {
+    ChoiceRow {
+        title: Texts.get("settings.language");
+        icon: @image-url("../icons/info.svg");
+        id: ChoiceId.language;
+        choice: SettingsState.language;
+    }
+    Divider { }
+    SettingRow {
+        title: Texts.get("settings.folder");
+        hint: SettingsState.output-folder;
+        icon: @image-url("../icons/folder.svg");
+        AppButton {
+            text: Texts.get("settings.folder_change");
+            clicked => { SettingsState.change-folder(); }
+        }
+    }
+    Divider { }
+    ToggleRow {
+        title: Texts.get("settings.autostart");
+        hint: Texts.get("settings.autostart_hint");
+        icon: @image-url("../icons/settings.svg");
+        id: ToggleId.autostart;
+        on: SettingsState.autostart;
+    }
+    Divider { }
+    ToggleRow {
+        title: Texts.get("settings.notices");
+        hint: Texts.get("settings.notices_hint");
+        icon: @image-url("../icons/monitor.svg");
+        id: ToggleId.notices;
+        on: SettingsState.notices;
+    }
+}
+
+component LookCard inherits Card {
+    title: Texts.get("settings.look");
+    SettingRow {
+        title: Texts.get("settings.live_previews");
+        hint: Texts.get("settings.live_previews_hint");
+        icon: @image-url("../icons/play.svg");
+        Toggle {
+            label: Texts.get("settings.live_previews");
+            on: LookState.live-previews;
+            toggled(on) => {
+                LookState.live-previews = on;
+                LookState.changed();
+            }
+        }
+    }
+    Divider { }
+    SettingRow {
+        title: Texts.get("settings.game_colors");
+        hint: Texts.get("settings.game_colors_hint");
+        icon: @image-url("../icons/picture.svg");
+        Toggle {
+            label: Texts.get("settings.game_colors");
+            on: LookState.game-colors;
+            toggled(on) => {
+                LookState.game-colors = on;
+                LookState.changed();
+            }
+        }
+    }
+    Divider { }
+    SettingRow {
+        title: Texts.get("settings.online_pictures");
+        hint: Texts.get("settings.online_pictures_hint");
+        icon: @image-url("../icons/clips.svg");
+        Toggle {
+            label: Texts.get("settings.online_pictures");
+            on: LookState.online-pictures;
+            toggled(on) => {
+                LookState.online-pictures = on;
+                LookState.changed();
+            }
+        }
+    }
+}
+
+component QuitCard inherits Card {
+    SettingRow {
+        title: Texts.get("settings.quit");
+        hint: Texts.get("settings.quit_hint");
+        icon: @image-url("../icons/close.svg");
+        AppButton {
+            text: Texts.get("settings.quit_now");
+            label: Texts.get("settings.quit");
+            clicked => { SettingsState.quit-everything(); }
+        }
+    }
+}
+
+component AboutCard inherits Card {
+    HorizontalLayout {
+        spacing: Theme.space-l;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../../../../assets/icon.svg");
+                width: 48px;
+                height: 48px;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                text: "ShadowCut " + SettingsState.app-version;
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+            }
+            Text {
+                text: Texts.get("settings.licenses");
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+        AboutSlint {
+            width: 120px;
+            height: 92px;
+        }
+    }
+}
+
+/// The cards of the part that is open.
+component OpenPart inherits VerticalLayout {
+    spacing: Theme.space-l;
+    alignment: start;
+    if SettingsState.tab == SettingsState.video-tab: PartLayer {
+        SourceCard { }
+        QualityCard { }
+    }
+    if SettingsState.tab == SettingsState.sound-tab: PartLayer {
+        TracksCard { }
+        MicrophoneCard { }
+    }
+    if SettingsState.tab == SettingsState.replay-tab: PartLayer { ReplayCard { } }
+    if SettingsState.tab == SettingsState.hotkeys-tab: PartLayer { HotkeysCard { } }
+    if SettingsState.tab == SettingsState.general-tab: PartLayer {
+        GeneralCard { }
+        LookCard { }
+        QuitCard { }
+    }
+    if SettingsState.tab == SettingsState.about-tab: PartLayer {
+        AboutCard { }
+        UpdateCard { }
+    }
+}
+export component SettingsPage inherits PageFrame {
+    property <bool> is-wide: root.width >= 760px;
+    property <length> nav-width: 188px;
+
+    content-width: root.is-wide ? Theme.content-width + root.nav-width + Theme.space-xl : Theme.content-width;
+
+    if root.is-wide: HorizontalLayout {
+        spacing: Theme.space-xl;
+        SettingsNav { width: root.nav-width; }
+        OpenPart { width: root.inner-width - root.nav-width - Theme.space-xl; }
+    }
+    if !root.is-wide: SettingsNav { compact: true; }
+    if !root.is-wide: OpenPart { }
+}

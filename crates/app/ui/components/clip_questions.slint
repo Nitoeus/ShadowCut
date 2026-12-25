@@ -1,0 +1,142 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { Dialog } from "dialog.slint";
+
+/// Closes the question with Escape.
+component QuestionKeys inherits FocusScope {
+    key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            ClipMenuState.question = ClipQuestion.none;
+            return accept;
+        }
+        return reject;
+    }
+}
+
+component Explanation inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-small;
+    wrap: word-wrap;
+}
+
+/// Asks for the name of a clip or folder.
+component NameDialog inherits Dialog {
+    /// What the name is at first.
+    in property <string> name;
+    /// What is asked for.
+    in property <string> label;
+    in property <string> explanation;
+    in property <string> answer;
+    callback named(name: string);
+
+    function accept-name() {
+        if (input.text != "" && !root.closing) {
+            ClipMenuState.question = ClipQuestion.none;
+            root.named(input.text);
+        }
+    }
+
+    init => {
+        input.text = root.name;
+        input.focus();
+        input.select-all();
+    }
+
+    QuestionKeys {
+        VerticalLayout {
+            spacing: Theme.space-m;
+            Rectangle {
+                height: 38px;
+                border-radius: Theme.radius;
+                border-width: input.has-focus ? 2px : 0px;
+                border-color: Theme.accent;
+                background: Theme.control;
+                clip: true;
+                input := TextInput {
+                    x: Theme.space-m;
+                    width: parent.width - 2 * Theme.space-m;
+                    height: 100%;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    single-line: true;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.on-accent;
+                    accessible-role: text-input;
+                    accessible-label: root.label;
+                    accessible-value: self.text;
+                    accepted => { root.accept-name(); }
+                }
+            }
+            if root.explanation != "": Explanation { text: root.explanation; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-s;
+                AppButton {
+                    text: Texts.get("clips.delete_no");
+                    clicked => { ClipMenuState.question = ClipQuestion.none; }
+                }
+                AppButton {
+                    kind: ButtonKind.primary;
+                    text: root.answer;
+                    enabled: input.text != "";
+                    clicked => { root.accept-name(); }
+                }
+            }
+        }
+    }
+}
+
+export component RenameDialog inherits NameDialog {
+    title: Texts.get("clips.rename");
+    name: ClipMenuState.title;
+    label: Texts.get("clips.name");
+    explanation: !ClipMenuState.keeps-date ? ""
+        : ClipMenuState.moves ? Texts.get("clips.rename_moves")
+        : Texts.get("clips.rename_hint");
+    answer: Texts.get("clips.rename_yes");
+    named(name) => { ClipMenuState.rename(name); }
+}
+
+export component NewFolderDialog inherits NameDialog {
+    title: Texts.get("clips.new_folder");
+    label: Texts.get("clips.folder_name");
+    explanation: ClipMenuState.moves-to-new ? Texts.get("clips.folder_moves") : Texts.get("clips.folder_hint");
+    answer: ClipMenuState.moves-to-new ? Texts.get("clips.create_and_move") : Texts.get("clips.create");
+    named(name) => { ClipMenuState.create-folder(name, ClipMenuState.moves-to-new); }
+}
+
+export component ClipConfirmation inherits Dialog {
+    in property <string> explanation;
+    in property <string> answer;
+    callback confirmed();
+
+    init => { keys.focus(); }
+
+    keys := QuestionKeys {
+        VerticalLayout {
+            spacing: Theme.space-m;
+            Explanation { text: root.explanation; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-s;
+                AppButton {
+                    text: Texts.get("clips.delete_no");
+                    clicked => { ClipMenuState.question = ClipQuestion.none; }
+                }
+                AppButton {
+                    kind: ButtonKind.danger;
+                    text: root.answer;
+                    clicked => {
+                        if (!root.closing) {
+                            ClipMenuState.question = ClipQuestion.none;
+                            root.confirmed();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

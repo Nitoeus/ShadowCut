@@ -1,0 +1,25 @@
+import { Theme } from "../theme.slint";
+
+/// A surface above the page, set apart by a soft shadow. The shadow is made of
+/// layers because the renderer has none of its own, and needs `Theme.space-m`
+/// of room on every side.
+export component Floating inherits Rectangle {
+    in property <length> radius: Theme.radius-large;
+
+    for layer in 5: Rectangle {
+        property <length> reach: (layer + 1) * 2px;
+
+        x: -self.reach;
+        y: 2px - self.reach;
+        width: root.width + 2 * self.reach;
+        height: root.height + 2 * self.reach;
+        border-radius: root.radius + self.reach;
+        background: Theme.shadow;
+    }
+    Rectangle {
+        background: Theme.surface-raised;
+        border-radius: root.radius;
+        clip: true;
+        @children
+    }
+}

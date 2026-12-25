@@ -1,0 +1,84 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+
+export component SearchField inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    callback edited();
+
+    function clear() {
+        input.text = "";
+        root.edited();
+    }
+
+    height: Theme.control-height;
+    min-width: 110px;
+    vertical-stretch: 0;
+    border-radius: Theme.radius;
+    border-width: input.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
+    background: Theme.control;
+    forward-focus: input;
+
+    HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-s;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/search.svg");
+                colorize: Theme.text-muted;
+                width: 16px;
+                height: 16px;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            clip: true;
+            if input.text == "": Text {
+                x: 0;
+                text: root.placeholder;
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+            }
+            input := TextInput {
+                x: 0;
+                width: 100%;
+                height: 100%;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                accessible-role: text-input;
+                accessible-label: root.placeholder;
+                accessible-value: self.text;
+                edited => { root.edited(); }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape && self.text != "") {
+                        root.clear();
+                        return accept;
+                    }
+                    return reject;
+                }
+            }
+        }
+        if input.text != "": VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/close.svg");
+                colorize: clear-touch.has-hover ? Theme.text : Theme.text-muted;
+                width: 16px;
+                height: 16px;
+                accessible-role: button;
+                accessible-label: Texts.get("clips.clear");
+                accessible-action-default => { root.clear(); }
+                clear-touch := TouchArea {
+                    clicked => { root.clear(); }
+                }
+            }
+        }
+    }
+}

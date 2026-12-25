@@ -1,0 +1,43 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
+import { ClipMenuState } from "../clip_menu_state.slint";
+import { AppButton } from "button.slint";
+
+/// Offers to delete the long clips whose best parts were already cut out.
+export component OriginalsBar inherits Rectangle {
+    height: 46px;
+    border-radius: Theme.radius-large;
+    background: Theme.surface;
+
+    HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: 6px;
+        spacing: Theme.space-m;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/scissors.svg");
+                colorize: Theme.text-muted;
+                width: 18px;
+                height: 18px;
+            }
+        }
+        Text {
+            text: ClipsState.originals-count > 0 ? ClipsState.originals-text : Texts.get("clips.no_originals");
+            color: ClipsState.originals-count > 0 ? Theme.text : Theme.text-muted;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if ClipsState.originals-count > 0: VerticalLayout {
+            alignment: center;
+            AppButton {
+                icon: @image-url("../icons/delete.svg");
+                text: Texts.get("clips.delete_originals");
+                clicked => { ClipMenuState.ask-delete-originals(); }
+            }
+        }
+    }
+}

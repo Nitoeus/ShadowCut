@@ -1,0 +1,56 @@
+import { Theme } from "../theme.slint";
+import { Hint } from "hint.slint";
+
+/// A small button for places without room for a normal one. It stays lit while
+/// its effect lasts.
+export component IconToggle inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> active;
+    in property <color> active-color: Theme.accent-text;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    background: root.active ? root.active-color.with-alpha(0.2)
+        : touch.has-hover ? Theme.control-hover
+        : transparent;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    Image {
+        source: root.icon;
+        colorize: root.active ? root.active-color : Theme.text-muted;
+        width: 16px;
+        height: 16px;
+    }
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            Hint.hide();
+            root.clicked();
+        }
+        changed has-hover => {
+            Hint.hover(self.has-hover, root.label, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+        }
+    }
+}

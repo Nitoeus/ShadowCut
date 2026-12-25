@@ -1,0 +1,9 @@
+[package]
+name = "shadowcut-input"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+shadowcut-config.workspace = true
+windows = { workspace = true, features = ["Win32_UI_Input_KeyboardAndMouse"] }

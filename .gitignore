@@ -1,0 +1,20 @@
+# Build output
+/target/
+/releases/
+
+# Local FFmpeg development package (see docs/development.md)
+/third_party/
+
+# Local configuration and secrets
+.env
+
+# Recordings produced while testing
+/recordings/
+*.mp4
+
+# Editors and Windows
+*.log
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

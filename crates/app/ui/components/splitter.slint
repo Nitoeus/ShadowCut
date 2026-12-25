@@ -1,0 +1,40 @@
+import { Theme } from "../theme.slint";
+
+/// The gap between two parts of a page. The mouse can pull it to make one of
+/// them larger. The owner changes the size, which then moves this along.
+export component Splitter inherits Rectangle {
+    /// Between a left and a right part, instead of an upper and a lower one.
+    in property <bool> is-upright;
+    /// How far the mouse went, to the right or down.
+    callback pulled(distance: length);
+    /// The mouse let go after pulling.
+    callback released();
+    /// Asks for the usual size.
+    callback reset();
+
+    property <bool> was-pulled;
+    property <bool> is-lit: touch.has-hover || touch.pressed;
+
+    Rectangle {
+        width: root.is-upright ? 4px : 56px;
+        height: root.is-upright ? 56px : 4px;
+        border-radius: 2px;
+        background: Theme.accent;
+        opacity: root.is-lit ? 1 : 0;
+        animate opacity { duration: Theme.quick; }
+    }
+    touch := TouchArea {
+        mouse-cursor: root.is-upright ? ew-resize : ns-resize;
+        moved => {
+            root.was-pulled = true;
+            root.pulled(root.is-upright ? self.mouse-x - self.pressed-x : self.mouse-y - self.pressed-y);
+        }
+        double-clicked => { root.reset(); }
+        pointer-event(event) => {
+            if (root.was-pulled && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel)) {
+                root.was-pulled = false;
+                root.released();
+            }
+        }
+    }
+}

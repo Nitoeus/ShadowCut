@@ -1,0 +1,331 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Clip, ClipsState } from "../state.slint";
+import { ClipDrag } from "../clip_drag_state.slint";
+import { ClipMenuState } from "../clip_menu_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { ClipScreen } from "clip_screen.slint";
+import { Badge, KindBadge } from "kind_badge.slint";
+import { StarSign } from "star_sign.slint";
+
+/// Shows that a click on the picture plays the clip.
+component PlaySign inherits Rectangle {
+    in property <bool> lit;
+
+    width: content.preferred-width;
+    height: Theme.control-height;
+    border-radius: Theme.radius;
+    background: root.lit ? Theme.accent-hover : Theme.accent;
+
+    content := HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-m;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/play.svg");
+                colorize: Theme.on-accent;
+                width: 18px;
+                height: 18px;
+            }
+        }
+        Text {
+            text: Texts.get("clips.play");
+            color: Theme.on-accent;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Selects the clip with one click.
+component SelectSign inherits Rectangle {
+    in property <bool> selected;
+    in property <string> label;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: root.selected ? Theme.accent : touch.has-hover ? Theme.badge.with-alpha(1) : Theme.badge;
+
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: @image-url("../icons/check.svg");
+        colorize: root.selected ? Theme.on-accent : Theme.on-badge;
+        width: 18px;
+        height: 18px;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// The measures of clip cards, for pages that place them.
+export global ClipCards {
+    /// Around the picture and the text. Only visible below the mouse.
+    out property <length> margin: 8px;
+
+    public pure function height(width: length) -> length {
+        return (width - 2 * self.margin) * 9 / 16 + Theme.space-s + 36px + 2 * self.margin;
+    }
+}
+
+/// A clip with its picture, which plays it. The rest of the card only
+/// takes the keyboard, so keys such as Delete reach the clip. The mouse can
+/// carry the whole card to a folder.
+export component ClipCard inherits Rectangle {
+    in property <Clip> file;
+    /// Several cards of the page can be selected.
+    in property <bool> selectable;
+
+    /// The mouse took the card since its button went down.
+    property <bool> was-dragged;
+    property <bool> with-control;
+    property <bool> is-dragged: ClipDrag.active && (ClipDrag.clip == root.file.id || root.file.selected);
+    property <bool> is-selecting: root.selectable && ClipsState.selected-count > 0;
+
+    property <bool> is-asked: ClipMenuState.asked-clip == root.file.id;
+    property <bool> is-active: !ClipDrag.active && (touch.has-hover || focus.has-focus || edit.has-focus || more.has-focus || root.is-asked);
+    changed is-asked => {
+        if (!root.is-asked) {
+            focus.focus();
+        }
+    }
+
+    function press(event: PointerEvent) {
+        root.was-dragged = false;
+        root.with-control = event.modifiers.control;
+    }
+
+    /// `x` and `y` are in the window, the others since the button went down.
+    function drag(x: length, y: length, across: length, down: length) {
+        if (!ClipDrag.active) {
+            if (root.was-dragged || max(abs(across), abs(down)) < 6px) {
+                return;
+            }
+            root.was-dragged = true;
+            // For Escape, which ends the drag.
+            focus.focus();
+            ClipDrag.start(root.file.id);
+        }
+        ClipDrag.follow(x, y);
+    }
+
+    function let-go(event: PointerEvent) {
+        if (event.kind == PointerEventKind.up) {
+            ClipDrag.release();
+        } else if (event.kind == PointerEventKind.cancel && ClipDrag.active) {
+            ClipDrag.cancel();
+        }
+    }
+
+    function select() {
+        focus.focus();
+        ClipsState.select(root.file.id);
+    }
+
+    function open-menu(x: length, y: length) {
+        focus.focus();
+        ClipMenuState.open-clip(root.file.id, x, y, false);
+    }
+
+    height: ClipCards.height(self.width);
+    border-radius: Theme.radius-large;
+    border-width: focus.has-focus || root.file.selected ? 2px : 0px;
+    border-color: focus.has-focus ? Theme.focus : Theme.accent;
+    background: root.file.selected ? Theme.accent-soft : root.is-active ? Theme.surface : transparent;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: button;
+    accessible-label: Texts.get("clips.play") + ": " + root.file.title;
+    accessible-description: root.file.details;
+    accessible-action-default => { ClipsState.play(root.file.id); }
+    forward-focus: focus;
+
+    // Keys reach this after a focused button did not want them.
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape && ClipDrag.active) {
+                ClipDrag.cancel();
+                return accept;
+            }
+            if (event.text == Key.Escape && root.is-selecting) {
+                ClipsState.select-none();
+                return accept;
+            }
+            if (root.selectable && event.modifiers.control && event.text == "a") {
+                ClipsState.select-all();
+                return accept;
+            }
+            if (root.selectable && event.modifiers.control && event.text == " ") {
+                ClipsState.select(root.file.id);
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == " ") {
+                ClipsState.play(root.file.id);
+                return accept;
+            }
+            return ClipMenuState.press-key(root.file.id, event, root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height / 3);
+        }
+
+        touch := TouchArea {
+            moved => {
+                root.drag(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+            }
+            clicked => {
+                if (!root.was-dragged && (root.is-selecting || (root.selectable && root.with-control))) {
+                    root.select();
+                }
+            }
+            pointer-event(event) => {
+                root.let-go(event);
+                if (event.kind != PointerEventKind.down) {
+                    return;
+                }
+                root.press(event);
+                if (event.button == PointerEventButton.right) {
+                    root.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                } else {
+                    focus.focus();
+                }
+            }
+
+            VerticalLayout {
+                padding: ClipCards.margin;
+                spacing: Theme.space-s;
+
+                screen := ClipScreen {
+                    vertical-stretch: 1;
+                    file-id: root.file.id;
+                    still: root.file.preview;
+                    pointed: touch.has-hover && !ClipDrag.active;
+
+                    if root.file.length != "": Badge {
+                        x: parent.width - self.width - 6px;
+                        y: parent.height - self.height - 6px;
+                        text: root.file.length;
+                    }
+                    sign := KindBadge {
+                        x: 6px;
+                        y: 6px;
+                        kind: root.file.kind;
+                    }
+                    if root.file.has-draft: Badge {
+                        x: sign.x + sign.width + 4px;
+                        y: 6px;
+                        text: Texts.get("clips.draft");
+                    }
+                    if root.file.was-cut: Badge {
+                        x: 6px;
+                        y: sign.y + sign.height + 4px;
+                        icon: @image-url("../icons/check.svg");
+                        text: Texts.get("clips.was_cut");
+                    }
+                    if root.is-active && !root.is-selecting && !screen.is-live: PlaySign { lit: picture.has-hover; }
+                    picture := TouchArea {
+                        mouse-cursor: pointer;
+                        moved => {
+                            root.drag(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+                        }
+                        clicked => {
+                            if (root.was-dragged) {
+                                return;
+                            }
+                            if (root.is-selecting || (root.selectable && root.with-control)) {
+                                root.select();
+                            } else {
+                                ClipsState.play(root.file.id);
+                            }
+                        }
+                        pointer-event(event) => {
+                            root.let-go(event);
+                            if (event.kind != PointerEventKind.down) {
+                                return;
+                            }
+                            root.press(event);
+                            if (event.button == PointerEventButton.right) {
+                                root.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                    }
+                    if root.selectable && (root.is-active || root.is-selecting): SelectSign {
+                        x: parent.width - self.width - 6px;
+                        y: 6px;
+                        selected: root.file.selected;
+                        label: Texts.get("clips.select") + ": " + root.file.title;
+                        clicked => { root.select(); }
+                    }
+                    if root.file.favourite || (root.is-active && !root.is-selecting): StarSign {
+                        x: 6px;
+                        y: parent.height - self.height - 6px;
+                        on: root.file.favourite;
+                        title: root.file.title;
+                        clicked => { ClipsState.toggle-favourite(root.file.id); }
+                    }
+                    // The clip left an empty place.
+                    if root.is-dragged: Rectangle {
+                        background: Theme.control;
+                        Text {
+                            text: Texts.get("clips.dragged");
+                            color: Theme.text-muted;
+                            font-size: Theme.font-body;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    height: 36px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.file.title;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.file.details;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-small;
+                            overflow: elide;
+                        }
+                    }
+                    // Always there for the keyboard and for screen readers.
+                    Rectangle {
+                        width: root.is-active ? actions.preferred-width : 0px;
+                        opacity: root.is-active ? 1 : 0;
+                        actions := HorizontalLayout {
+                            x: 0;
+                            width: self.preferred-width;
+                            edit := AppButton {
+                                kind: ButtonKind.quiet;
+                                icon: @image-url("../icons/scissors.svg");
+                                label: Texts.get("clips.edit") + ": " + root.file.title;
+                                hint: Texts.get("clips.edit");
+                                clicked => { ClipsState.edit(root.file.id); }
+                            }
+                            more := AppButton {
+                                kind: ButtonKind.quiet;
+                                icon: @image-url("../icons/more.svg");
+                                label: Texts.get("clips.more") + ": " + root.file.title;
+                                hint: Texts.get("clips.more");
+                                clicked => { root.open-menu(self.absolute-position.x, self.absolute-position.y + self.height); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

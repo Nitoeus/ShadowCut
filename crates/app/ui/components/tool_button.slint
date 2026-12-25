@@ -1,0 +1,75 @@
+import { Theme } from "../theme.slint";
+import { Hint } from "hint.slint";
+
+/// A tool of the editor: an icon with its short name below, or only the icon.
+export component ToolButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    /// Read aloud, and shown below the mouse.
+    in property <string> label;
+    in property <bool> only-icon;
+    in property <bool> enabled: true;
+    /// Stands out, because it is needed most.
+    in property <bool> filled;
+    /// Stays on after a click, until the next one.
+    in property <bool> is-switch;
+    in property <bool> active;
+    callback clicked();
+
+    property <color> foreground: root.active ? Theme.accent-text : Theme.text;
+
+    height: root.only-icon ? 32px : 48px;
+    width: root.only-icon ? 32px : max(48px, caption.preferred-width + 2 * Theme.space-s);
+    border-radius: Theme.radius;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    opacity: root.enabled ? 1 : 0.4;
+    background: touch.has-hover ? Theme.control-hover
+        : root.active ? Theme.accent-soft
+        : root.filled ? Theme.control : transparent;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.is-switch;
+    accessible-checked: root.active;
+    accessible-action-default => { touch.clicked(); }
+    forward-focus: focus;
+
+    Image {
+        y: root.only-icon ? (root.height - self.height) / 2 : 6px;
+        source: root.icon;
+        colorize: root.foreground;
+        width: root.only-icon ? 18px : 20px;
+        height: self.width;
+    }
+    caption := Text {
+        y: 27px;
+        visible: !root.only-icon;
+        text: root.name;
+        color: root.foreground;
+        font-size: 11px;
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            Hint.hide();
+            root.clicked();
+        }
+        changed has-hover => {
+            Hint.hover(self.has-hover, root.label, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+        }
+    }
+}

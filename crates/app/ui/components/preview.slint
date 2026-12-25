@@ -1,0 +1,71 @@
+import { Theme } from "../theme.slint";
+import { EditorState } from "../editor_state.slint";
+
+/// Shows the clip. The wheel brings the video closer, and the mouse moves it.
+export component Preview inherits Rectangle {
+    background: #0e1013;
+    border-radius: Theme.radius-large;
+    clip: true;
+
+    function measure() {
+        EditorState.preview-width = self.width;
+        EditorState.preview-height = self.height;
+        EditorState.resized();
+    }
+
+    init => { root.measure(); }
+    changed width => { root.measure(); }
+    changed height => { root.measure(); }
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: EditorState.picture;
+        image-fit: contain;
+    }
+    TouchArea {
+        property <float> shape: EditorState.picture.height > 0 ? EditorState.picture.width / EditorState.picture.height : 1;
+        property <length> shown-width: min(root.width, root.height * self.shape);
+        property <length> shown-height: self.shown-width / self.shape;
+        property <length> last-x;
+        property <length> last-y;
+        property <bool> dragging;
+
+        mouse-cursor: !EditorState.can-pan ? default : self.pressed ? grabbing : grab;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                // What the wheel did before is a step of its own.
+                EditorState.gesture-done();
+                self.dragging = false;
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+            } else if (event.kind == PointerEventKind.up && self.dragging) {
+                EditorState.gesture-done();
+            }
+        }
+        moved => {
+            if (EditorState.can-pan && (self.dragging || abs(self.mouse-x - self.last-x) > 3px || abs(self.mouse-y - self.last-y) > 3px)) {
+                self.dragging = true;
+                EditorState.pan((self.mouse-x - self.last-x) / self.shown-width, (self.mouse-y - self.last-y) / self.shown-height);
+                self.last-x = self.mouse-x;
+                self.last-y = self.mouse-y;
+            }
+        }
+        clicked => {
+            if (!self.dragging) {
+                EditorState.toggle-play();
+            }
+        }
+        double-clicked => { EditorState.show-whole(); }
+        scroll-event(event) => {
+            if (event.delta-y == 0) {
+                return reject;
+            }
+            // One notch of a wheel is 60px; touchpads send many smaller steps.
+            EditorState.enlarge(pow(1.1, max(-1, min(1, event.delta-y / 60px))),
+                max(0, min(1, (self.mouse-x - (root.width - self.shown-width) / 2) / self.shown-width)),
+                max(0, min(1, (self.mouse-y - (root.height - self.shown-height) / 2) / self.shown-height)));
+            return accept;
+        }
+    }
+}

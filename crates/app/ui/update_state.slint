@@ -1,0 +1,16 @@
+/// What is known about newer versions.
+export enum UpdateStage { unknown, checking, check-failed, latest, available, downloading }
+
+export global UpdateState {
+    in property <UpdateStage> stage;
+    /// The newer version, such as `1.2.0`.
+    in property <string> version;
+    /// How much of it is downloaded.
+    in property <float> progress;
+    /// This copy can be replaced by the installer.
+    in property <bool> installs;
+    out property <bool> is-new: root.stage == UpdateStage.available || root.stage == UpdateStage.downloading;
+
+    callback check();
+    callback install();
+}

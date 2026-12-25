@@ -1,0 +1,86 @@
+import { Theme } from "../theme.slint";
+import { EditorState, ZoomGrab, ZoomView } from "../editor_state.slint";
+
+/// Shows that an end can be pulled.
+component Handle inherits Rectangle {
+    width: 3px;
+    height: 12px;
+    border-radius: 1.5px;
+    background: Theme.on-zoom.with-alpha(0.65);
+}
+
+/// Where the picture comes closer. A click selects it, the mouse moves it, and
+/// its ends make it longer or shorter.
+export component ZoomBar inherits Rectangle {
+    in property <ZoomView> zoom;
+    in property <int> index;
+
+    property <bool> selected: EditorState.selected-zoom == root.index;
+    property <bool> dragging;
+    property <ZoomGrab> grab;
+    /// How far the mouse is from what it moves.
+    property <length> offset;
+    /// The middle of a short zoom must stay free to move it.
+    property <length> reach: min(10px, root.width / 4);
+
+    pure function grab-at(x: length) -> ZoomGrab {
+        return x < root.reach ? ZoomGrab.start
+            : x > root.width - root.reach ? ZoomGrab.end : ZoomGrab.whole;
+    }
+
+    x: root.zoom.start * EditorState.timeline-width;
+    width: (root.zoom.end - root.zoom.start) * EditorState.timeline-width;
+    height: 22px;
+    border-radius: Theme.radius;
+    background: root.selected || touch.has-hover || root.dragging ? Theme.zoom-active : Theme.zoom;
+    clip: true;
+
+    accessible-role: button;
+    accessible-label: root.zoom.description;
+    accessible-action-default => { EditorState.select-zoom(root.index); }
+
+    if root.width > 30px: Text {
+        text: root.width > 96px ? root.zoom.label + " · " + root.zoom.length : root.zoom.label;
+        color: Theme.on-zoom;
+        font-size: 11px;
+        font-weight: 600;
+    }
+    if root.width > 40px: Handle { x: 5px; }
+    if root.width > 40px: Handle { x: root.width - self.width - 5px; }
+
+    touch := TouchArea {
+        property <ZoomGrab> meant: root.dragging ? root.grab : root.grab-at(self.mouse-x);
+
+        mouse-cursor: self.meant == ZoomGrab.whole ? move : ew-resize;
+        pointer-event(event) => {
+            EditorState.is-exact = event.modifiers.alt;
+            if (event.button != PointerEventButton.left) {
+                return;
+            }
+            if (event.kind == PointerEventKind.down) {
+                root.grab = root.grab-at(self.mouse-x);
+                root.offset = root.grab == ZoomGrab.end ? self.mouse-x - root.width : self.mouse-x;
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                if (root.dragging) {
+                    root.dragging = false;
+                    EditorState.drop-zoom();
+                } else if (event.kind == PointerEventKind.up) {
+                    EditorState.select-zoom(root.index);
+                }
+            }
+        }
+        moved => {
+            if (abs(self.mouse-x - self.pressed-x) > 3px) {
+                root.dragging = true;
+            }
+            if (root.dragging) {
+                EditorState.drag-zoom(root.index, root.grab, (root.x + self.mouse-x - root.offset) / EditorState.timeline-width);
+            }
+        }
+    }
+    if root.selected: Rectangle {
+        border-radius: root.border-radius;
+        border-width: 2px;
+        border-color: Theme.focus;
+    }
+}

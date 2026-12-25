@@ -1,0 +1,164 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { EditorState, SettingId, SettingView } from "../editor_state.slint";
+import { Hint } from "hint.slint";
+import { Slider } from "slider.slint";
+
+/// Shows a value and takes another one from the keyboard, which works at once.
+component NumberField inherits Rectangle {
+    in property <SettingId> id;
+    in property <string> text;
+    in property <string> label;
+    callback typed(text: string);
+
+    // What is being typed stays as it is.
+    changed text => {
+        if (!input.has-focus) {
+            input.text = root.text;
+        }
+    }
+    init => { input.text = root.text; }
+
+    width: 58px;
+    height: 24px;
+    border-radius: Theme.radius;
+    border-width: input.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
+    background: hover.has-hover ? Theme.field-hover : Theme.field;
+    clip: true;
+
+    hover := TouchArea { mouse-cursor: MouseCursor.text; }
+
+    FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                return reject;
+            }
+            if (event.text == Key.Escape) {
+                EditorState.stop-typing();
+            }
+            // The keys of the page would change the clip.
+            return accept;
+        }
+        input := TextInput {
+            x: 6px;
+            width: parent.width - 12px;
+            height: 100%;
+            color: Theme.text;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            single-line: true;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.on-accent;
+            accessible-role: text-input;
+            accessible-label: root.label;
+            accessible-value: self.text;
+            edited => { root.typed(self.text); }
+            accepted => { EditorState.stop-typing(); }
+            changed has-focus => {
+                if (self.has-focus) {
+                    EditorState.typing = root.id;
+                    self.select-all();
+                } else {
+                    // Another field may already have the keys.
+                    if (EditorState.typing == root.id) {
+                        EditorState.typing = SettingId.none;
+                    }
+                    EditorState.gesture-done();
+                    self.text = root.text;
+                }
+            }
+        }
+    }
+}
+
+export component ResetButton inherits Rectangle {
+    in property <bool> active;
+    in property <string> label;
+    callback clicked();
+
+    width: 24px;
+    height: 24px;
+    border-radius: Theme.radius;
+    background: touch.has-hover ? Theme.field-hover : transparent;
+    opacity: root.active ? 1 : 0;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.active;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: @image-url("../icons/undo.svg");
+        colorize: Theme.text-muted;
+        width: 15px;
+        height: 15px;
+    }
+    touch := TouchArea {
+        enabled: root.active;
+        clicked => {
+            Hint.hide();
+            root.clicked();
+        }
+        changed has-hover => {
+            Hint.hover(self.has-hover, Texts.get("setting.reset"), root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+        }
+    }
+}
+
+/// One setting of what is chosen: its name and value, the way back, and a
+/// slider below them.
+export component SettingRow inherits VerticalLayout {
+    in property <SettingId> id;
+    in property <SettingView> view;
+    in property <string> label;
+    in property <color> tint: Theme.accent;
+    /// Nothing changes in the middle of the slider.
+    in property <bool> centered;
+    in property <bool> has-scale;
+    in property <brush> scale;
+
+    spacing: 3px;
+    HorizontalLayout {
+        height: 24px;
+        spacing: Theme.space-xs;
+        Text {
+            text: root.label;
+            color: root.view.can-reset ? Theme.text : Theme.text-muted;
+            font-size: 13px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        ResetButton {
+            active: root.view.can-reset;
+            label: Texts.get("setting.reset") + ": " + root.label;
+            clicked => {
+                EditorState.stop-typing();
+                EditorState.reset-setting(root.id);
+            }
+        }
+        NumberField {
+            id: root.id;
+            text: root.view.text;
+            label: root.label;
+            typed(text) => { EditorState.type-setting(root.id, text); }
+        }
+    }
+    Slider {
+        large: true;
+        value: root.view.at;
+        normal: root.view.usual;
+        from-normal: root.centered;
+        has-scale: root.has-scale;
+        scale: root.scale;
+        label: root.label;
+        tint: root.tint;
+        changed-to(at) => {
+            EditorState.stop-typing();
+            EditorState.set-setting(root.id, at);
+        }
+        released => { EditorState.gesture-done(); }
+    }
+}

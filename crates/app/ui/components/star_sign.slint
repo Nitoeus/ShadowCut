@@ -1,0 +1,32 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+
+/// Marks a clip as a favourite with one click.
+export component StarSign inherits Rectangle {
+    in property <bool> on;
+    /// The name of the clip.
+    in property <string> title;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: touch.has-hover ? Theme.badge.with-alpha(1) : Theme.badge;
+
+    accessible-role: checkbox;
+    accessible-label: Texts.get("clips.favourite") + ": " + root.title;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: root.on ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
+        colorize: root.on ? Theme.star : Theme.on-badge;
+        width: 16px;
+        height: 16px;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

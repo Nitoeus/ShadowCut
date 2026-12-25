@@ -1,0 +1,138 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { SettingsState } from "../state.slint";
+import { Hint } from "hint.slint";
+
+struct Part {
+    name: string,
+    icon: image,
+}
+
+component PartButton inherits Rectangle {
+    in property <Part> part;
+    in property <bool> selected;
+    in property <bool> compact;
+    callback clicked();
+
+    property <bool> only-icon: root.compact && !root.selected;
+    property <color> icon-color: root.selected ? Theme.accent-text : touch.has-hover ? Theme.text : Theme.text-muted;
+    property <color> label-color: root.selected ? Theme.text : touch.has-hover ? Theme.text : Theme.text-muted;
+
+    height: root.compact ? Theme.control-height : 38px;
+    border-radius: Theme.radius;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    background: root.selected ? Theme.control : touch.has-hover ? Theme.veil : transparent;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: tab;
+    accessible-label: root.part.name;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    // Horizontal bottom Azure indicator bar (compact mode).
+    Rectangle {
+        visible: root.selected && root.compact;
+        x: (root.width - 22px) / 2;
+        y: root.height - 3px;
+        width: 22px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+
+    HorizontalLayout {
+        padding-left: root.only-icon ? Theme.space-s : Theme.space-m;
+        padding-right: self.padding-left;
+        spacing: root.only-icon ? 0px : 10px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.part.icon;
+                colorize: root.icon-color;
+                width: 17px;
+                height: 17px;
+            }
+        }
+        if !root.only-icon: Text {
+            text: root.part.name;
+            color: root.label-color;
+            font-size: Theme.font-body;
+            font-weight: root.selected ? 600 : 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            Hint.hide();
+            root.clicked();
+        }
+        changed has-hover => {
+            if (root.only-icon) {
+                Hint.hover(self.has-hover, root.part.name, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+            }
+        }
+    }
+}
+
+/// The parts of the settings: a Windows 11 NavigationView list on the left,
+/// or in narrow windows a horizontal strip above them.
+export component SettingsNav inherits Rectangle {
+    in property <bool> compact;
+
+    property <[Part]> parts: [
+        { name: Texts.get("video.title"), icon: @image-url("../icons/monitor.svg") },
+        { name: Texts.get("settings.sound"), icon: @image-url("../icons/sound.svg") },
+        { name: Texts.get("replay.title"), icon: @image-url("../icons/replay.svg") },
+        { name: Texts.get("settings.hotkeys"), icon: @image-url("../icons/keyboard.svg") },
+        { name: Texts.get("settings.general"), icon: @image-url("../icons/settings.svg") },
+        { name: Texts.get("settings.about"), icon: @image-url("../icons/info.svg") },
+    ];
+
+    // Conditional elements do not make room for themselves.
+    min-height: root.compact ? Theme.control-height : root.parts.length * (38px + Theme.space-xs) - Theme.space-xs;
+    vertical-stretch: 0;
+
+    if !root.compact: VerticalLayout {
+        alignment: start;
+        spacing: Theme.space-xs;
+        for part[i] in root.parts: PartButton {
+            part: part;
+            selected: i == SettingsState.tab;
+            clicked => { SettingsState.tab = i; }
+        }
+    }
+    // Slides to the part that was chosen.
+    if !root.compact: Rectangle {
+        x: 0px;
+        y: SettingsState.tab * (38px + Theme.space-xs) + (38px - self.height) / 2;
+        width: 3px;
+        height: 18px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+        animate y { duration: Theme.calm; easing: ease-out-quart; }
+    }
+    if root.compact: HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-xs;
+        for part[i] in root.parts: PartButton {
+            part: part;
+            selected: i == SettingsState.tab;
+            compact: true;
+            clicked => { SettingsState.tab = i; }
+        }
+    }
+}

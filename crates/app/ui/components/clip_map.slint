@@ -1,0 +1,41 @@
+import { Theme } from "../theme.slint";
+import { EditorState } from "../editor_state.slint";
+
+/// The whole timeline in one line. Shows which part the timeline shows, and moves it.
+export component ClipMap inherits Rectangle {
+    /// Moves the visible part so that its middle is here.
+    function look-at(at: float) {
+        EditorState.scroll((at - EditorState.view-start - EditorState.view-size / 2) / EditorState.view-size);
+    }
+
+    height: 14px;
+    border-radius: 4px;
+    background: Theme.control;
+    clip: true;
+
+    TouchArea {
+        clicked => { root.look-at(self.mouse-x / self.width); }
+    }
+    for part in EditorState.map: Rectangle {
+        x: part.start * root.width;
+        width: max(1px, (part.end - part.start) * root.width - 1px);
+        background: Theme.control-hover;
+    }
+    Rectangle {
+        x: min(root.width - self.width, EditorState.view-start * root.width);
+        width: max(24px, EditorState.view-size * root.width);
+        border-radius: 4px;
+        background: touch.has-hover || touch.pressed ? Theme.accent.with-alpha(0.6) : Theme.accent.with-alpha(0.4);
+        touch := TouchArea {
+            mouse-cursor: self.pressed ? grabbing : grab;
+            moved => {
+                EditorState.scroll((self.mouse-x - self.pressed-x) / root.width / EditorState.view-size);
+            }
+        }
+    }
+    Rectangle {
+        x: EditorState.clip-playhead * (root.width - self.width);
+        width: 2px;
+        background: Theme.text;
+    }
+}

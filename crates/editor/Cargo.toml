@@ -1,0 +1,16 @@
+[package]
+name = "shadowcut-editor"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+shadowcut-audio.workspace = true
+shadowcut-capture.workspace = true
+shadowcut-media.workspace = true
+shadowcut-platform.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

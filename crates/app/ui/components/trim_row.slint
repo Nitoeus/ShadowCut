@@ -1,0 +1,140 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ViewerState } from "../viewer_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { Dropdown } from "dropdown.slint";
+import { Segments } from "segments.slint";
+import { SizeChoice } from "size_choice.slint";
+
+component ChoiceName inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-small;
+    vertical-alignment: center;
+}
+
+/// How the part is written, all next to each other.
+component WideChoices inherits HorizontalLayout {
+    spacing: Theme.space-s;
+    alignment: space-between;
+    Segments {
+        background: Theme.control;
+        options: [Texts.get("viewer.lossless"), Texts.get("viewer.exact")];
+        disabled: [ViewerState.encodes, false];
+        index: ViewerState.is-lossless ? 0 : 1;
+        chosen(index) => { ViewerState.choose-lossless(index == 0); }
+    }
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        ChoiceName { text: "FPS"; }
+        Segments {
+            background: Theme.control;
+            options: [Texts.get("export.original"), "60", "30"];
+            disabled: ViewerState.useless-rates;
+            index: ViewerState.lowers-rate ? ViewerState.fps-choice : 0;
+            chosen(index) => { ViewerState.choose-rate(index); }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        ChoiceName { text: Texts.get("viewer.size"); }
+        SizeChoice {
+            possible: ViewerState.possible-sizes;
+            choice <=> ViewerState.size-choice;
+        }
+    }
+}
+
+/// The same as lists, where the window is narrow.
+component NarrowChoices inherits HorizontalLayout {
+    property <length> list-width: (root.width - 2 * Theme.space-s) / 3;
+
+    spacing: Theme.space-s;
+    Dropdown {
+        width: root.list-width;
+        label: Texts.get("viewer.start_of_cut");
+        options: [Texts.get("viewer.lossless"), Texts.get("viewer.exact")];
+        index: ViewerState.is-lossless ? 0 : 1;
+        chosen(index) => { ViewerState.choose-lossless(index == 0); }
+    }
+    Dropdown {
+        width: root.list-width;
+        label: "FPS";
+        options: [Texts.get("viewer.original_fps"), "60 FPS", "30 FPS"];
+        index: ViewerState.lowers-rate ? ViewerState.fps-choice : 0;
+        chosen(index) => { ViewerState.choose-rate(index); }
+    }
+    Dropdown {
+        width: root.list-width;
+        label: Texts.get("export.size");
+        options: [Texts.get("viewer.original_size"), Texts.megabytes(10), Texts.megabytes(25), Texts.megabytes(50)];
+        index: ViewerState.size-choice;
+        chosen(index) => { ViewerState.size-choice = index; }
+    }
+}
+
+component CutProgress inherits VerticalLayout {
+    alignment: center;
+    Rectangle {
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.control;
+        accessible-role: progress-indicator;
+        accessible-label: Texts.get("viewer.cut");
+        accessible-value: round(ViewerState.cut-progress * 100);
+        Rectangle {
+            x: 0;
+            width: parent.width * ViewerState.cut-progress;
+            border-radius: 3px;
+            background: Theme.accent;
+        }
+    }
+}
+
+/// What will be cut out, how it is written, and how large it may become.
+export component TrimRow inherits VerticalLayout {
+    in property <bool> compact;
+    property <bool> fits: ViewerState.size-choice == 0 || ViewerState.possible-sizes[ViewerState.size-choice];
+
+    spacing: Theme.space-s;
+    Rectangle {
+        height: Theme.control-height;
+        if !ViewerState.is-cutting && !root.compact: WideChoices { width: 100%; }
+        if !ViewerState.is-cutting && root.compact: NarrowChoices { width: 100%; }
+        if ViewerState.is-cutting: CutProgress { width: 100%; }
+    }
+    HorizontalLayout {
+        height: Theme.control-height;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: Texts.get("viewer.trimmed") + " " + ViewerState.trim-length;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if !ViewerState.is-cutting: Text {
+                text: !root.fits ? Texts.get("viewer.too_long")
+                    : ViewerState.encodes ? Texts.get("viewer.encodes")
+                    : ViewerState.is-lossless ? Texts.get("viewer.lossless_hint")
+                    : Texts.get("editor.exact_hint");
+                color: root.fits ? Theme.text-muted : Theme.danger;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        AppButton {
+            text: Texts.get("clips.delete_no");
+            clicked => { ViewerState.end-trim(); }
+        }
+        if !ViewerState.is-cutting: AppButton {
+            kind: ButtonKind.primary;
+            icon: @image-url("../icons/scissors.svg");
+            text: Texts.get("viewer.cut");
+            enabled: root.fits;
+            clicked => { ViewerState.cut(); }
+        }
+    }
+}

@@ -1,0 +1,46 @@
+import { Texts } from "../texts.slint";
+import { LookState } from "../look_state.slint";
+import { AppButton } from "button.slint";
+import { MenuItem, MenuKeys, MenuKind, MenuLayer, OpenMenu } from "menu.slint";
+
+global SortOrders {
+    /// In the order of the numbers that are stored.
+    out property <[string]> names: [
+        Texts.get("clips.sort_newest"),
+        Texts.get("clips.sort_oldest"),
+        Texts.get("clips.sort_largest"),
+        Texts.get("clips.sort_smallest"),
+        Texts.get("clips.sort_name"),
+    ];
+}
+
+/// Decides which clips come first, on their page and next to the editor.
+export component SortButton inherits AppButton {
+    in property <bool> compact;
+
+    icon: @image-url("../icons/sort.svg");
+    text: root.compact ? "" : SortOrders.names[LookState.clip-order];
+    label: Texts.get("clips.sort") + ": " + SortOrders.names[LookState.clip-order];
+    clicked => {
+        OpenMenu.show(MenuKind.sort, self.absolute-position.x, self.absolute-position.y + self.height + 4px, self.has-focus);
+    }
+}
+
+export component SortMenu inherits MenuLayer {
+    menu-width: 210px;
+    init => { keys.focus(); }
+
+    keys := MenuKeys {
+        VerticalLayout {
+            for name[i] in SortOrders.names: MenuItem {
+                icon: i == LookState.clip-order ? @image-url("../icons/check.svg") : @image-url("");
+                text: name;
+                active: i == LookState.clip-order;
+                clicked => {
+                    LookState.clip-order = i;
+                    LookState.order-changed();
+                }
+            }
+        }
+    }
+}

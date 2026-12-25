@@ -1,0 +1,48 @@
+import { Theme } from "../theme.slint";
+
+/// A colored text that leads somewhere else. It lines up with texts around it.
+export component LinkButton inherits Rectangle {
+    in property <string> text;
+    /// Read aloud, where the text alone does not say enough.
+    in property <string> label: root.text;
+    callback clicked();
+
+    height: 24px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    if focus.has-focus: Rectangle {
+        x: -6px;
+        width: parent.width + 12px;
+        border-radius: 6px;
+        border-width: 2px;
+        border-color: Theme.focus;
+    }
+    HorizontalLayout {
+        Text {
+            text: root.text;
+            color: touch.has-hover ? Theme.text : Theme.accent-text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

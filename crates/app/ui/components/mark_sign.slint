@@ -1,0 +1,43 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Hint } from "hint.slint";
+
+/// A moment that was marked during the recording.
+export struct MarkView {
+    /// From 0 to 1 within what is shown.
+    position: float,
+    /// Its time, such as `1:05.3`.
+    label: string,
+}
+
+/// Leads to a marked moment with one click. The owner puts its middle at the
+/// moment.
+export component MarkSign inherits Rectangle {
+    in property <string> time;
+    property <string> title: Texts.get("marks.go") + " · " + root.time;
+    callback clicked();
+
+    width: 14px;
+    height: 12px;
+
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: @image-url("../icons/mark.svg");
+        colorize: touch.has-hover ? Theme.mark-hover : Theme.mark;
+        width: 12px;
+        height: 12px;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        changed has-hover => {
+            Hint.hover(self.has-hover, root.title, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+        }
+        clicked => {
+            Hint.hide();
+            root.clicked();
+        }
+    }
+}

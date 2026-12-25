@@ -1,0 +1,43 @@
+import { Theme } from "../theme.slint";
+import { ClipDrag } from "../clip_drag_state.slint";
+import { ClipPicture } from "clip_picture.slint";
+import { Floating } from "floating.slint";
+
+/// What the mouse carries. It stays within the window.
+export component DragCard inherits Floating {
+    in property <length> window-width;
+    in property <length> window-height;
+
+    x: min(ClipDrag.x + 14px, root.window-width - self.width - Theme.space-s);
+    y: min(ClipDrag.y + 14px, root.window-height - self.height - Theme.space-s);
+    width: 232px;
+    height: 58px;
+    radius: Theme.radius;
+
+    HorizontalLayout {
+        padding: Theme.space-s;
+        spacing: 10px;
+        ClipPicture {
+            width: 72px;
+            source: ClipDrag.preview;
+            icon: @image-url("../icons/clips.svg");
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: ClipDrag.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: ClipDrag.text;
+                color: Theme.accent-text;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+    }
+}

@@ -1,0 +1,23 @@
+export enum WindowAction { minimize, maximize, close }
+
+/// The top line of the window, which also is its title bar.
+export global TitleBar {
+    out property <length> height: 54px;
+    out property <length> button-width: 44px;
+    /// The program draws the title bar itself.
+    in property <bool> joined;
+    /// The space for the buttons of the window.
+    out property <length> buttons-width: self.joined ? 3 * self.button-width : 0px;
+    in property <bool> maximized;
+    /// Windows handles the mouse there, to offer its layouts.
+    in property <bool> maximize-hovered;
+
+    // Where there is something to click. Everything else moves the window.
+    in-out property <length> left-start;
+    in-out property <length> left-end;
+    in-out property <length> middle-start;
+    in-out property <length> middle-end;
+    in-out property <length> right-start;
+
+    callback act(action: WindowAction);
+}

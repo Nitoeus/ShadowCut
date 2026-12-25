@@ -1,0 +1,160 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { EditorState, SettingId, SettingModule } from "../editor_state.slint";
+import { LookState } from "../look_state.slint";
+import { Module } from "setting_module.slint";
+import { SettingRow } from "setting_row.slint";
+import { SettingTile } from "setting_tile.slint";
+
+export component Explanation inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-small;
+    wrap: word-wrap;
+}
+
+/// Where the whole picture is, and how large.
+export component PlaceModule inherits Module {
+    module: SettingModule.place;
+    icon: @image-url("../icons/place.svg");
+    title: Texts.get("setting.place");
+    view: EditorState.place-module;
+    open: LookState.open-modules.place;
+    toggled => {
+        LookState.open-modules.place = !LookState.open-modules.place;
+        LookState.changed();
+    }
+
+    SettingRow {
+        id: SettingId.size;
+        view: EditorState.picture-settings.size;
+        label: Texts.get("setting.size");
+    }
+    // Only an enlarged picture has somewhere to go.
+    if EditorState.picture-settings.size.can-reset: SettingRow {
+        id: SettingId.place-across;
+        view: EditorState.picture-settings.across;
+        label: Texts.get("setting.across");
+        centered: true;
+    }
+    if EditorState.picture-settings.size.can-reset: SettingRow {
+        id: SettingId.place-down;
+        view: EditorState.picture-settings.down;
+        label: Texts.get("setting.down");
+        centered: true;
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        SettingTile {
+            icon: @image-url("../icons/turn.svg");
+            text: Texts.get("setting.turn_short");
+            label: Texts.get("setting.turn");
+            clicked => { EditorState.turn-picture(); }
+        }
+        SettingTile {
+            icon: @image-url("../icons/mirror.svg");
+            text: Texts.get("setting.mirror_short");
+            label: Texts.get("setting.mirror");
+            clicked => { EditorState.mirror-picture(false); }
+        }
+        SettingTile {
+            icon: @image-url("../icons/mirror-upright.svg");
+            text: Texts.get("setting.mirror_upright_short");
+            label: Texts.get("setting.mirror_upright");
+            clicked => { EditorState.mirror-picture(true); }
+        }
+    }
+    Explanation { text: Texts.get("setting.place_hint"); }
+}
+
+/// What the colors and their sliders look like. Belongs to pictures, so it is
+/// the same in the light and the dark theme.
+global Swatches {
+    out property <brush> original: @linear-gradient(90deg, #5f9ec4 0%, #7fb08a 50%, #d0a06a 100%);
+    out property <brush> vivid: @linear-gradient(90deg, #0b8cff 0%, #17c964 50%, #ff9f0a 100%);
+    out property <brush> warm: @linear-gradient(90deg, #a8553a 0%, #e08a3c 50%, #ffd27a 100%);
+    out property <brush> gray: @linear-gradient(90deg, #33373d 0%, #8b9098 50%, #e4e6e9 100%);
+    out property <brush> brightness: @linear-gradient(90deg, #0c0d0f 0%, #7b8087 50%, #ffffff 100%);
+    out property <brush> contrast: @linear-gradient(90deg, #5c6067 0%, #ffffff 100%);
+    out property <brush> saturation: @linear-gradient(90deg, #8b9098 0%, #8f8a6c 35%, #e0663a 75%, #ff2d55 100%);
+    out property <brush> warmth: @linear-gradient(90deg, #3d8bff 0%, #b9bec6 50%, #ff9a2e 100%);
+}
+export component ColorModule inherits Module {
+    module: SettingModule.color;
+    icon: @image-url("../icons/palette.svg");
+    title: Texts.get("setting.color");
+    view: EditorState.color-module;
+    open: LookState.open-modules.color;
+    toggled => {
+        LookState.open-modules.color = !LookState.open-modules.color;
+        LookState.changed();
+    }
+
+    HorizontalLayout {
+        spacing: 6px;
+        for preset[index] in [
+            { name: Texts.get("setting.original"), look: Swatches.original },
+            { name: Texts.get("setting.vivid"), look: Swatches.vivid },
+            { name: Texts.get("setting.warm"), look: Swatches.warm },
+            { name: Texts.get("setting.gray"), look: Swatches.gray },
+        ]: SettingTile {
+            text: preset.name;
+            has-swatch: true;
+            swatch: preset.look;
+            selected: EditorState.color-preset == index;
+            clicked => { EditorState.choose-colors(index); }
+        }
+    }
+    SettingRow {
+        id: SettingId.brightness;
+        view: EditorState.picture-settings.brightness;
+        label: Texts.get("setting.brightness");
+        has-scale: true;
+        scale: Swatches.brightness;
+    }
+    SettingRow {
+        id: SettingId.contrast;
+        view: EditorState.picture-settings.contrast;
+        label: Texts.get("setting.contrast");
+        has-scale: true;
+        scale: Swatches.contrast;
+    }
+    SettingRow {
+        id: SettingId.saturation;
+        view: EditorState.picture-settings.saturation;
+        label: Texts.get("setting.saturation");
+        has-scale: true;
+        scale: Swatches.saturation;
+    }
+    SettingRow {
+        id: SettingId.warmth;
+        view: EditorState.picture-settings.warmth;
+        label: Texts.get("setting.warmth");
+        has-scale: true;
+        scale: Swatches.warmth;
+    }
+}
+
+/// How the picture comes out of the dark, and goes back.
+export component FadeModule inherits Module {
+    module: SettingModule.fade;
+    icon: @image-url("../icons/fade-in.svg");
+    title: Texts.get("setting.fade");
+    view: EditorState.fade-module;
+    open: LookState.open-modules.fade;
+    toggled => {
+        LookState.open-modules.fade = !LookState.open-modules.fade;
+        LookState.changed();
+    }
+
+    SettingRow {
+        id: SettingId.appear;
+        view: EditorState.picture-settings.appear;
+        label: Texts.get("setting.fade_in");
+    }
+    SettingRow {
+        id: SettingId.vanish;
+        view: EditorState.picture-settings.vanish;
+        label: Texts.get("setting.fade_out");
+    }
+    Explanation { text: Texts.get("setting.fade_hint"); }
+}

@@ -1,0 +1,136 @@
+import { MenuKind, OpenMenu } from "components/menu.slint";
+
+export enum ClipAction { edit, play, show-in-folder, copy, use-as-cover, toggle-favourite }
+
+/// What must be answered before a clip changes.
+export enum ClipQuestion { none, rename, delete, delete-originals, remove-draft, new-folder }
+
+/// The clips or the game whose menu was opened last.
+export global ClipMenuState {
+    /// How many clips the menu is about. Some actions only fit a single one.
+    in property <int> count;
+    /// The folder that already has all of them, or empty.
+    in property <string> source;
+    in property <string> title;
+    /// Tells it apart from others of the same game.
+    in property <string> details;
+    in property <bool> has-draft;
+    /// All of them have a star.
+    in property <bool> is-favourite;
+    /// The date in the name of the file stays when it is renamed.
+    in property <bool> keeps-date;
+    /// Renaming takes the clip out of a folder that all games shared.
+    in property <bool> moves;
+    in-out property <ClipQuestion> question: ClipQuestion.none;
+
+    property <int> chosen-clip: -1;
+    /// The clip whose menu or question is open, or -1. Afterwards it gets the
+    /// keyboard focus back.
+    out property <int> asked-clip: OpenMenu.kind == MenuKind.clip || OpenMenu.kind == MenuKind.folders || self.question != ClipQuestion.none ? self.chosen-clip : -1;
+    /// The same for the menu of a game.
+    out property <string> asked-game: OpenMenu.kind == MenuKind.game ? self.game : "";
+
+    in property <string> game;
+    in property <bool> has-own-cover;
+    in property <bool> is-pinned;
+    /// Nothing is lost with this folder.
+    in property <bool> is-empty;
+    /// A new folder also gets the chosen clips.
+    out property <bool> moves-to-new;
+
+    callback choose(id: int);
+    callback choose-selected();
+    /// Those that were already cut.
+    callback choose-originals();
+    callback choose-game(key: string);
+    callback run(action: ClipAction);
+    callback rename(name: string);
+    callback delete();
+    callback remove-draft();
+    callback reset-cover();
+    callback create-folder(name: string, moves: bool);
+    /// Moves the chosen clips to the folder of a game.
+    callback move-to(key: string);
+    /// Keeps the chosen game in front, or lets it go again.
+    callback pin();
+    callback delete-folder();
+
+    function choose-clip(id: int) {
+        self.chosen-clip = id;
+        self.choose(id);
+    }
+
+    public function open-clip(id: int, x: length, y: length, by-key: bool) {
+        self.choose-clip(id);
+        OpenMenu.show(MenuKind.clip, x, y, by-key);
+    }
+
+    /// Offers the folders for the clips that were chosen before.
+    public function open-folders(x: length, y: length, by-key: bool) {
+        OpenMenu.show(MenuKind.folders, x, y, by-key);
+    }
+
+    public function copy-clip(id: int) {
+        self.choose-clip(id);
+        self.run(ClipAction.copy);
+    }
+
+    /// Makes an action of the page about all selected clips.
+    public function use-selected() {
+        self.chosen-clip = -1;
+        self.choose-selected();
+    }
+
+    public function ask-new-folder(moves: bool) {
+        if (!moves) {
+            self.chosen-clip = -1;
+        }
+        self.moves-to-new = moves;
+        self.question = ClipQuestion.new-folder;
+    }
+
+    public function ask-delete(id: int) {
+        self.choose-clip(id);
+        self.question = ClipQuestion.delete;
+    }
+
+    public function ask-delete-originals() {
+        self.chosen-clip = -1;
+        self.choose-originals();
+        self.question = ClipQuestion.delete-originals;
+    }
+
+    public function open-game(key: string, x: length, y: length, by-key: bool) {
+        self.choose-game(key);
+        OpenMenu.show(MenuKind.game, x, y, by-key);
+    }
+
+    public pure function is-menu-key(event: KeyEvent) -> bool {
+        return event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift);
+    }
+
+    /// Handles the keys of a focused clip. Its menu opens at the given place.
+    public function press-key(id: int, event: KeyEvent, x: length, y: length) -> EventResult {
+        if (self.is-menu-key(event)) {
+            self.open-clip(id, x, y, true);
+            return accept;
+        }
+        if (event.text == Key.F2) {
+            self.choose-clip(id);
+            if (self.count == 1) {
+                self.question = ClipQuestion.rename;
+            }
+            return accept;
+        }
+        if (event.text == Key.Delete) {
+            self.choose-clip(id);
+            self.question = ClipQuestion.delete;
+            return accept;
+        }
+        if (event.text == "c" && event.modifiers.control) {
+            self.copy-clip(id);
+            return accept;
+        }
+        return reject;
+    }
+}

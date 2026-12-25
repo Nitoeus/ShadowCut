@@ -1,0 +1,371 @@
+// What the editor shows. All positions on the timeline are fractions of its
+// visible part, so values outside of 0 to 1 are not visible.
+
+import { MarkView } from "components/mark_sign.slint";
+import { SoundKind } from "theme.slint";
+import { Clip } from "state.slint";
+
+/// Why the user wants to leave although something is not saved.
+export enum Leaving { no, to-clips, close-window }
+
+/// What the mouse would grab on the timeline.
+export enum Pointer { arrow, edge, fade }
+
+/// Which part of a zoom the mouse moves.
+export enum ZoomGrab { whole, start, end }
+
+export struct SpanView {
+    start: float,
+    end: float,
+}
+
+/// A part of the picture or of a sound.
+export struct PieceView {
+    start: float,
+    end: float,
+    selected: bool,
+    /// Selected itself, not only through its picture.
+    chosen: bool,
+    /// Floats above the others while the mouse moves it.
+    lifted: bool,
+    /// Where a sound has become loud, and where it starts to end.
+    fade-in: float,
+    fade-out: float,
+    /// Read aloud.
+    label: string,
+    // Only for pictures: the name of the clip, the place of the piece, how long
+    // it is, and which color it has.
+    title: string,
+    length: string,
+    tone: int,
+}
+export struct SoundRow {
+    name: string,
+    kind: SoundKind,
+    /// The color of the app, if it is one.
+    brand: color,
+    muted: bool,
+    /// The only sound that is heard for now.
+    solo: bool,
+    /// Not heard, because it is muted or another one is played alone.
+    silenced: bool,
+    /// 1 is the original volume.
+    volume: float,
+    waveform: image,
+    pieces: [PieceView],
+}
+
+/// What can be changed about the chosen pieces or zoom. The second line belongs
+/// to whole pictures.
+export enum SettingId {
+    none, zoom, across, down, start, length, volume, fade-in, fade-out,
+    size, place-across, place-down, brightness, contrast, saturation, warmth, appear, vanish
+}
+
+/// Settings that belong together.
+export enum SettingModule { place, color, zoom, fade, sound }
+
+export struct ModuleView {
+    /// What was changed, for while it is closed.
+    summary: string,
+    can-reset: bool,
+}
+
+export struct SettingView {
+    /// Where its slider is, from 0 to 1.
+    at: float,
+    /// The usual value on the slider, or -1.
+    usual: float,
+    /// The value for the user.
+    text: string,
+    can-reset: bool,
+}
+
+export struct ZoomSettings {
+    factor: SettingView,
+    /// Which part of the picture is shown.
+    across: SettingView,
+    down: SettingView,
+    start: SettingView,
+    length: SettingView,
+}
+
+/// How a whole picture looks.
+export struct PictureSettings {
+    size: SettingView,
+    across: SettingView,
+    down: SettingView,
+    brightness: SettingView,
+    contrast: SettingView,
+    saturation: SettingView,
+    warmth: SettingView,
+    /// How long it takes to come out of the dark, and to go back.
+    appear: SettingView,
+    vanish: SettingView,
+}
+
+export struct SoundSettings {
+    volume: SettingView,
+    fade-in: SettingView,
+    fade-out: SettingView,
+}
+
+export struct RulerTick {
+    position: float,
+    label: string,
+}
+
+export struct ZoomView {
+    start: float,
+    end: float,
+    /// Such as `2×`.
+    label: string,
+    /// How long it lasts.
+    length: string,
+    /// Read aloud.
+    description: string,
+}
+
+/// A small picture, cut so that it fits between its neighbors.
+export struct Thumbnail {
+    picture: image,
+    x: length,
+    width: length,
+    /// The part of the picture that is shown, in its own pixels.
+    clip-x: int,
+    clip-width: int,
+}
+export global EditorState {
+    in property <bool> has-clip;
+    in property <string> title;
+    in property <image> picture;
+    in property <bool> is-playing;
+    in property <string> time;
+    in property <string> total;
+    in-out property <Leaving> leaving: Leaving.no;
+
+    in property <float> playhead;
+    /// Where the new clip ends. Sounds behind it are not heard.
+    in property <float> result-end: 1;
+    in property <[PieceView]> pictures;
+    in property <[Thumbnail]> thumbnails;
+    in property <[SoundRow]> sounds;
+    in property <[RulerTick]> ticks;
+    in property <[MarkView]> marks;
+
+    /// Positions in the whole timeline, not only in its visible part.
+    in property <float> view-start;
+    in property <float> view-size: 1;
+    in property <float> clip-playhead;
+    in property <[SpanView]> map;
+    /// How close the look is, from 0 to 1.
+    in property <float> scale;
+
+    in property <int> selected-count;
+    in property <string> selection-text;
+    /// The selection contains sounds, with these settings.
+    in property <bool> has-sounds;
+    in property <float> piece-volume: 1;
+    in property <bool> fades-in;
+    in property <bool> fades-out;
+
+    // While the mouse is down. Lines that are not visible are at -1.
+    in property <Pointer> pointer;
+    /// Something jumped here.
+    in property <float> guide: -1;
+    /// Moved pictures would land here.
+    in property <float> drop: -1;
+    in property <bool> is-marking;
+    in property <float> marked-start;
+    in property <float> marked-end;
+
+    in property <[ZoomView]> zooms;
+    /// The chosen zoom, or -1.
+    in property <int> selected-zoom: -1;
+    in property <float> zoom-factor: 2;
+
+    /// The preview does not show the whole picture, so it can be moved.
+    in property <bool> can-pan;
+
+    /// Pictures or a zoom are chosen, with the settings of the zoom.
+    in property <bool> has-picture;
+    in property <bool> has-one-picture;
+    in property <bool> has-zoom;
+    in property <bool> has-several-zooms;
+    in property <ZoomSettings> zoom-settings;
+    in property <SoundSettings> sound-settings;
+    in property <PictureSettings> picture-settings;
+    /// The ready-made colors that are chosen, or -1.
+    in property <int> color-preset;
+    in property <ModuleView> place-module;
+    in property <ModuleView> color-module;
+    in property <ModuleView> zoom-module;
+    in property <ModuleView> fade-module;
+    in property <ModuleView> sound-module;
+    /// The setting whose number is being typed.
+    in-out property <SettingId> typing: SettingId.none;
+    /// Counts how often typing ended, so the page takes the keys back.
+    in-out property <int> typing-ended;
+
+    in property <bool> is-looping;
+    /// Sounds follow their pictures.
+    in property <bool> is-linked: true;
+    /// Edges jump to others nearby.
+    in property <bool> is-magnetic: true;
+    in property <bool> can-paste;
+    /// Alt is held, which switches the magnet for now.
+    in-out property <bool> is-exact;
+
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+
+    // Measured by the page.
+    in-out property <length> preview-width;
+    in-out property <length> preview-height;
+    in-out property <length> timeline-width;
+    /// How much taller the rows are than usual.
+    in-out property <float> row-growth: 1;
+    out property <length> picture-height: 52px * root.row-growth;
+    out property <length> waveform-height: 34px * root.row-growth;
+    callback resized();
+
+    callback leave();
+    callback leave-anyway();
+
+    callback toggle-play();
+    callback step(forward: bool, is-long: bool);
+    callback jump(seconds: int);
+    callback toggle-loop();
+    callback go-to-edge(is-end: bool);
+    /// Goes to where the next picture starts, or the one before.
+    callback go-to-cut(forward: bool);
+    callback scrub(at: float);
+    callback scrub-done();
+    callback go-to-mark(index: int);
+
+    // The row of the picture is 0, the sounds follow. `y` counts from the top
+    // of the row.
+    callback press(row: int, y: float, at: float, adds: bool, draws: bool);
+    callback press-right(row: int, y: float, at: float);
+    callback hover(row: int, y: float, at: float);
+    callback drag(row: int, at: float);
+    callback release();
+    callback select-all();
+    callback clear-selection();
+
+    callback delete-selection();
+    /// Removes what is on one side of the playhead.
+    callback delete-side(is-right: bool);
+    callback keep-selection();
+    callback copy();
+    callback paste();
+    callback duplicate();
+    callback toggle-silence();
+    callback toggle-fade(is-end: bool);
+    callback set-piece-volume(volume: float);
+    callback toggle-link();
+    callback toggle-magnet();
+    callback trim-here(is-end: bool);    /// The mouse went up after moving a handle or a slider.
+    callback gesture-done();
+    callback split-here();
+    callback move-sound(from: int, to: int);
+    callback toggle-solo(sound: int);
+    callback mute(sound: int);
+    callback set-volume(sound: int, volume: float);
+
+    /// Shows what follows the playhead larger.
+    callback add-zoom();
+    callback select-zoom(index: int);
+    /// `at` is the new place of its start, or of the end that moves.
+    callback drag-zoom(index: int, grab: ZoomGrab, at: float);
+    callback drop-zoom();
+    /// Shows a place of the picture larger, or smaller below 1.
+    callback enlarge(times: float, x: float, y: float);
+    /// Moves the enlarged picture by a part of its size.
+    callback pan(x: float, y: float);
+    /// Returns to the usual size and place.
+    callback show-whole();
+    callback set-zoom(factor: float);
+    callback remove-zoom();
+    /// Follows the slider of a setting, from 0 to 1.
+    callback set-setting(id: SettingId, at: float);
+    callback type-setting(id: SettingId, text: string);
+    callback reset-setting(id: SettingId);
+    callback reset-module(module: SettingModule);
+    callback choose-colors(preset: int);
+    /// Turns the chosen pictures to the right.
+    callback turn-picture();
+    /// Exchanges left and right, or above and below.
+    callback mirror-picture(is-upright: bool);
+    callback save-picture();
+    /// Chooses a file whose sound starts at the playhead.
+    callback add-music();
+    callback undo();
+    callback redo();
+
+    /// A negative position stands for the playhead.
+    callback zoom(factor: float, at: float);
+    callback set-scale(scale: float);
+    /// Shows everything at once.
+    callback fit();
+    callback scroll(distance: float);
+
+    public function stop-typing() {
+        if (self.typing != SettingId.none) {
+            self.typing = SettingId.none;
+            self.typing-ended += 1;
+        }
+    }
+}
+
+/// The list of clips that can continue the open one.
+export global AddClipState {
+    in-out property <bool> visible;
+    in-out property <string> search;
+    /// Its clips come first.
+    in-out property <string> game;
+    in property <[Clip]> clips;
+
+    callback open();
+    callback changed();
+    callback add(id: int);
+    /// Adds all clips that the mouse carries.
+    callback add-chosen();
+}
+
+export global ExportState {
+    in-out property <bool> visible;
+    in property <bool> running;
+    in property <float> progress;
+    in property <string> new-length;
+    /// Writes no picture.
+    in-out property <bool> sound-only;
+    in-out property <int> sound-format;
+    /// Each sound is a file of its own.
+    in-out property <bool> separate-files;
+    /// Each sound is a track of its own in the video.
+    in-out property <bool> separate-sounds;
+    in-out property <bool> only-copy: true;
+    /// Nothing was changed that needs new pictures.
+    in property <bool> can-copy: true;
+    /// The largest size of the file, and which of them are possible.
+    in-out property <int> size-choice;
+    in property <[bool]> possible-sizes;
+    /// The highest picture and the most pictures per second, and which choices
+    /// change nothing because the clip has no more.
+    in-out property <int> height-choice;
+    in-out property <int> fps-choice;
+    in property <[bool]> useless-heights;
+    in property <[bool]> useless-rates;
+    /// The picture cannot stay as it is.
+    out property <bool> encodes: !root.can-copy || root.size-choice != 0
+        || (root.height-choice != 0 && !root.useless-heights[root.height-choice])
+        || (root.fps-choice != 0 && !root.useless-rates[root.fps-choice]);
+    in-out property <bool> options-visible;
+
+    /// A choice was made and must be remembered.
+    callback changed();
+    callback open-options();
+    callback start();
+    callback cancel();
+}

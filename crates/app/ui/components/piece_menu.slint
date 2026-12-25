@@ -1,0 +1,116 @@
+import { Texts } from "../texts.slint";
+import { AddClipState, EditorState } from "../editor_state.slint";
+import { MenuItem, MenuLayer, MenuSpace } from "menu.slint";
+
+/// Everything that can be done where the right mouse button was pressed.
+export component PieceMenu inherits MenuLayer {
+    property <bool> has-selection: EditorState.selected-count > 0;
+
+    MenuItem {
+        icon: @image-url("../icons/split.svg");
+        text: Texts.get("editor.key_split");
+        keys: "S";
+        clicked => { EditorState.split-here(); }
+    }
+    MenuItem {
+        icon: @image-url("../icons/delete-left.svg");
+        text: Texts.get("editor.delete_left");
+        keys: "Q";
+        clicked => { EditorState.delete-side(false); }
+    }
+    MenuItem {
+        icon: @image-url("../icons/delete-right.svg");
+        text: Texts.get("editor.delete_right");
+        keys: "W";
+        clicked => { EditorState.delete-side(true); }
+    }
+    MenuSpace { }
+    if root.has-selection: MenuItem {
+        icon: @image-url("../icons/copy.svg");
+        text: Texts.get("editor.copy");
+        keys: "Ctrl + C";
+        clicked => { EditorState.copy(); }
+    }
+    MenuItem {
+        icon: @image-url("../icons/paste.svg");
+        text: Texts.get("editor.paste");
+        keys: "Ctrl + V";
+        enabled: EditorState.can-paste;
+        clicked => { EditorState.paste(); }
+    }
+    if root.has-selection: MenuItem {
+        icon: @image-url("../icons/duplicate.svg");
+        text: Texts.get("editor.duplicate");
+        keys: "Ctrl + D";
+        clicked => { EditorState.duplicate(); }
+    }
+    MenuItem {
+        icon: @image-url("../icons/select-all.svg");
+        text: Texts.get("editor.select_all");
+        keys: "Ctrl + A";
+        clicked => { EditorState.select-all(); }
+    }
+    MenuSpace { }
+    if root.has-selection && EditorState.has-sounds: VerticalLayout {
+        MenuItem {
+            icon: EditorState.piece-volume > 0 ? @image-url("../icons/muted.svg") : @image-url("../icons/sound.svg");
+            text: EditorState.piece-volume > 0 ? Texts.get("editor.mute") : Texts.get("editor.unmute");
+            clicked => { EditorState.toggle-silence(); }
+        }
+        MenuItem {
+            icon: @image-url("../icons/fade-in.svg");
+            text: Texts.get("editor.fade_in");
+            active: EditorState.fades-in;
+            clicked => { EditorState.toggle-fade(false); }
+        }
+        MenuItem {
+            icon: @image-url("../icons/fade-out.svg");
+            text: Texts.get("editor.fade_out");
+            active: EditorState.fades-out;
+            clicked => { EditorState.toggle-fade(true); }
+        }
+        MenuItem {
+            icon: @image-url("../icons/link.svg");
+            text: EditorState.is-linked ? Texts.get("editor.unlink") : Texts.get("editor.link");
+            keys: "K";
+            clicked => { EditorState.toggle-link(); }
+        }
+        MenuSpace { }
+    }
+    MenuItem {
+        icon: @image-url("../icons/closer.svg");
+        text: Texts.get("editor.zoom_add");
+        keys: "Z";
+        clicked => { EditorState.add-zoom(); }
+    }
+    if !root.has-selection: MenuItem {
+        icon: @image-url("../icons/add.svg");
+        text: Texts.get("editor.add_clip");
+        clicked => { AddClipState.open(); }
+    }
+    if !root.has-selection: MenuItem {
+        icon: @image-url("../icons/music.svg");
+        text: Texts.get("editor.add_music");
+        clicked => { EditorState.add-music(); }
+    }
+    if root.has-selection: VerticalLayout {
+        MenuItem {
+            icon: @image-url("../icons/loop.svg");
+            text: Texts.get("editor.loop");
+            keys: "L";
+            active: EditorState.is-looping;
+            clicked => { EditorState.toggle-loop(); }
+        }
+        MenuItem {
+            icon: @image-url("../icons/scissors.svg");
+            text: Texts.get("editor.keep_only");
+            clicked => { EditorState.keep-selection(); }
+        }
+        MenuItem {
+            icon: @image-url("../icons/delete.svg");
+            text: Texts.get("editor.delete");
+            keys: "Delete";
+            clicked => { EditorState.delete-selection(); }
+        }
+    }
+}

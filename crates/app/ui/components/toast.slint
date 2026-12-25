@@ -1,0 +1,95 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Toast } from "../state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { Floating } from "floating.slint";
+
+export component ToastView inherits Floating {
+    /// Without room for texts, the buttons only have icons.
+    property <bool> compact: root.width < 520px;
+
+    /// Lets a new message rise softly into its place.
+    out property <length> offset: Toast.visible ? 0px : 2 * Theme.rise;
+
+    opacity: Toast.visible ? 1 : 0;
+    animate offset, opacity { duration: Theme.calm; easing: ease-out-quart; }
+    visible: self.opacity > 0;
+    height: content.preferred-height;
+
+    accessible-role: text;
+    accessible-label: Toast.title + ". " + Toast.detail;
+
+    // Keeps clicks away from the page below.
+    TouchArea { }
+
+    content := HorizontalLayout {
+        padding: Theme.space-m;
+        padding-left: Theme.space-l;
+        spacing: Theme.space-m;
+
+        if Toast.is-problem: Rectangle {
+            width: 4px;
+            border-radius: 2px;
+            background: Theme.danger;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: Toast.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if Toast.detail != "": Text {
+                text: Toast.detail;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                wrap: Toast.is-problem ? word-wrap : no-wrap;
+                overflow: elide;
+            }
+        }
+        if Toast.can-undo: VerticalLayout {
+            alignment: center;
+            AppButton {
+                icon: @image-url("../icons/undo.svg");
+                text: Texts.get("clips.undo");
+                clicked => { Toast.undo(); }
+            }
+        }
+        if Toast.has-file: VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                if Toast.is-video: AppButton {
+                    kind: ButtonKind.primary;
+                    icon: @image-url("../icons/play.svg");
+                    text: root.compact ? "" : Texts.get("clips.play");
+                    label: Texts.get("clips.play");
+                    clicked => { Toast.play(); }
+                }
+                AppButton {
+                    icon: @image-url("../icons/copy.svg");
+                    text: root.compact ? "" : Texts.get("clips.copy");
+                    label: Texts.get("clips.copy");
+                    clicked => { Toast.copy(); }
+                }
+                AppButton {
+                    icon: @image-url("../icons/folder.svg");
+                    label: Texts.get("clips.show");
+                    clicked => { Toast.show-file(); }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/close.svg");
+                label: Texts.get("notice.close");
+                clicked => { Toast.visible = false; }
+            }
+        }
+    }
+}

@@ -1,0 +1,388 @@
+import { MenuKind, OpenMenu } from "menu.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { EditorState, Pointer } from "../editor_state.slint";
+import { ClipMap } from "clip_map.slint";
+import { MarkSign } from "mark_sign.slint";
+import { PieceBody, PieceFrame, PieceSpace, PieceTitle } from "piece.slint";
+import { SoundLabel } from "sound_label.slint";
+import { ZoomBar } from "zoom_bar.slint";
+
+global Rows {
+    out property <length> ruler: 22px;
+    /// The names of the pieces, above their pictures.
+    out property <length> title: 18px;
+    out property <length> video: root.title + EditorState.picture-height;
+    out property <length> sound: EditorState.waveform-height + 8px;
+    out property <length> gap: 4px;
+    out property <length> first-sound: root.ruler + root.video + root.gap;
+    out property <length> distance: root.sound + root.gap;
+
+    public pure function y(sound: int) -> length {
+        return root.first-sound + sound * root.distance;
+    }
+
+    /// The number of the row at a height. The one of the picture is 0.
+    public pure function at(y: length) -> int {
+        return y < root.first-sound ? 0 : floor((y - root.first-sound) / root.distance) + 1;
+    }
+
+    /// Where that row starts.
+    public pure function top(row: int) -> length {
+        return row <= 0 ? root.ruler : root.y(row - 1);
+    }
+}
+
+/// Handles the mouse wheel in the same way everywhere on the timeline.
+component WheelArea inherits TouchArea {
+    scroll-event(event) => {
+        if (event.modifiers.control) {
+            EditorState.zoom(event.delta-y > 0 ? 1.25 : 0.8, self.mouse-x / self.width);
+            return accept;
+        }
+        if (event.modifiers.shift || event.delta-x != 0) {
+            EditorState.scroll(-(event.delta-x + event.delta-y) / self.width);
+            return accept;
+        }
+        return reject;
+    }
+}
+
+/// Grabs, moves and marks pieces in all rows.
+component PieceArea inherits Rectangle {
+    property <bool> dragging;
+    /// The mouse is at an edge of the timeline, which then scrolls by itself.
+    property <int> pull: !root.dragging ? 0
+        : touch.mouse-x < 18px ? -1
+        : touch.mouse-x > root.width - 18px ? 1 : 0;
+
+    function row-at-mouse() -> int {
+        return Rows.at(touch.mouse-y + root.y);
+    }
+
+    function height-in-row() -> float {
+        return (touch.mouse-y + root.y - Rows.top(root.row-at-mouse())) / 1px;
+    }
+
+    function drag() {
+        EditorState.drag(root.row-at-mouse(), touch.mouse-x / root.width);
+    }
+
+    touch := WheelArea {
+        mouse-cursor: EditorState.pointer == Pointer.edge ? ew-resize
+            : EditorState.pointer == Pointer.fade ? pointer : default;
+
+        pointer-event(event) => {
+            EditorState.is-exact = event.modifiers.alt;
+            if (event.kind == PointerEventKind.move) {
+                if (!self.pressed) {
+                    EditorState.hover(root.row-at-mouse(), root.height-in-row(), self.mouse-x / self.width);
+                }
+                return;
+            }
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down && !root.dragging) {
+                EditorState.press-right(root.row-at-mouse(), root.height-in-row(), self.mouse-x / self.width);
+                OpenMenu.show(MenuKind.pieces, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
+            }
+            if (event.button != PointerEventButton.left) {
+                return;
+            }
+            if (event.kind == PointerEventKind.down) {
+                root.dragging = false;
+                EditorState.press(root.row-at-mouse(), root.height-in-row(), self.mouse-x / self.width, event.modifiers.control, event.modifiers.shift);
+            } else {
+                root.dragging = false;
+                EditorState.release();
+            }
+        }
+        moved => {
+            if (!root.dragging && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 6px)) {
+                root.dragging = true;
+            }
+            if (root.dragging) {
+                root.drag();
+            }
+        }
+    }
+    Timer {
+        interval: 40ms;
+        running: root.pull != 0;
+        triggered => {
+            EditorState.scroll(root.pull * 0.02);
+            root.drag();
+        }
+    }
+    if EditorState.is-marking: Rectangle {
+        x: EditorState.marked-start * root.width;
+        width: (EditorState.marked-end - EditorState.marked-start) * root.width;
+        y: min(touch.pressed-y, touch.mouse-y);
+        height: abs(touch.pressed-y - touch.mouse-y);
+        background: Theme.selection;
+        border-radius: 3px;
+    }
+}
+
+/// Marks a time in all rows.
+component TimeLine inherits Rectangle {
+    in property <float> at;
+    visible: root.at >= 0 && root.at <= 1;
+    x: root.at * EditorState.timeline-width - self.width / 2;
+}
+
+/// The picture and every sound of the clip below each other.
+export component Timeline inherits Rectangle {
+    in property <length> labels-width: 200px;
+
+    /// The place where a moved sound would land, or -1.
+    property <int> drop-from: -1;
+    property <int> drop-target: -1;
+    /// The sound that was moved with the keyboard.
+    property <int> follow: -1;
+
+    property <length> rows-height: Rows.y(EditorState.sounds.length) - Rows.gap;
+    property <bool> is-zoomed: EditorState.view-size < 0.999;
+
+    /// What grows along when there is more room.
+    property <length> growing: 52px + EditorState.sounds.length * 34px;
+    /// With rows of the usual size.
+    out property <length> natural-height: Rows.ruler + Rows.title + EditorState.sounds.length * (Rows.gap + 8px) + root.growing + 14px + Theme.space-xs;
+    out property <length> largest-height: root.natural-height + 2 * root.growing;
+    // A little less, so rounding does not lead to a scroll bar.
+    property <float> growth: max(1, min(3, 1 + (root.height - root.natural-height - 1px) / root.growing));
+
+    init => { EditorState.row-growth = root.growth; }
+    changed growth => {
+        EditorState.row-growth = root.growth;
+        EditorState.resized();
+    }
+
+    VerticalLayout {
+        spacing: Theme.space-xs;
+
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: root.rows-height;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                height: root.rows-height;
+
+                Rectangle {
+                    width: root.labels-width;
+                    Text {
+                        x: Theme.space-l;
+                        y: Rows.ruler;
+                        width: parent.width - self.x;
+                        height: Rows.video;
+                        vertical-alignment: center;
+                        text: Texts.get("editor.video");
+                        color: Theme.text;
+                        font-size: Theme.font-small;
+                        overflow: elide;
+                    }
+                    for sound[i] in EditorState.sounds: SoundLabel {
+                        x: 0;
+                        y: Rows.y(i);
+                        width: 100%;
+                        height: Rows.sound;
+                        sound: sound;
+                        index: i;
+                        row-distance: Rows.distance;
+                        follow <=> root.follow;
+                        changed target => {
+                            root.drop-from = i;
+                            root.drop-target = self.target;
+                        }
+                    }
+                    if root.drop-target >= 0 && root.drop-target != root.drop-from: Rectangle {
+                        x: 0;
+                        y: Rows.y(root.drop-target > root.drop-from ? root.drop-target + 1 : root.drop-target)
+                            - Rows.gap / 2 - self.height / 2;
+                        width: 100%;
+                        height: 3px;
+                        border-radius: 1.5px;
+                        background: Theme.accent;
+                    }
+                }
+
+                lanes := Rectangle {
+                    horizontal-stretch: 1;
+                    clip: true;
+
+                    init => {
+                        EditorState.timeline-width = self.width;
+                        EditorState.resized();
+                    }
+                    changed width => {
+                        EditorState.timeline-width = self.width;
+                        EditorState.resized();
+                    }
+
+                    ruler := Rectangle {
+                        y: 0;
+                        height: Rows.ruler;
+                        for tick in EditorState.ticks: Rectangle {
+                            x: tick.position * lanes.width;
+                            width: 1px;
+                            Rectangle {
+                                y: parent.height - 6px;
+                                height: 4px;
+                                background: Theme.text-muted;
+                            }
+                            Text {
+                                x: tick.position > 0.95 ? -self.width - 4px : 4px;
+                                y: 0;
+                                text: tick.label;
+                                color: Theme.text-muted;
+                                font-size: 11px;
+                            }
+                        }
+                        WheelArea {
+                            pointer-event(event) => {
+                                if (event.kind == PointerEventKind.down) {
+                                    EditorState.scrub(self.mouse-x / self.width);
+                                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                                    EditorState.scrub-done();
+                                }
+                            }
+                            moved => { EditorState.scrub(self.mouse-x / self.width); }
+                        }
+                        for mark[i] in EditorState.marks: MarkSign {
+                            x: mark.position * lanes.width - self.width / 2;
+                            y: Rows.ruler - self.height - 1px;
+                            time: mark.label;
+                            clicked => { EditorState.go-to-mark(i); }
+                        }
+                    }
+
+                    Rectangle {
+                        y: Rows.ruler;
+                        height: Rows.video;
+                        background: Theme.control.with-alpha(0.35);
+                        border-radius: 6px;
+                    }
+                    for piece in EditorState.pictures: PieceBody {
+                        y: Rows.ruler;
+                        height: Rows.video;
+                        piece: piece;
+                        tint: Theme.picture;
+                    }
+                    for thumbnail in EditorState.thumbnails: Image {
+                        x: thumbnail.x;
+                        y: Rows.ruler + Rows.title;
+                        width: thumbnail.width;
+                        height: Rows.video - Rows.title;
+                        source: thumbnail.picture;
+                        source-clip-x: thumbnail.clip-x;
+                        source-clip-width: thumbnail.clip-width;
+                        image-fit: fill;
+                    }
+                    for piece in EditorState.pictures: PieceTitle {
+                        y: Rows.ruler;
+                        height: Rows.title - 2px;
+                        piece: piece;
+                    }
+
+                    for sound[i] in EditorState.sounds: Rectangle {
+                        property <color> tint: Theme.sound(sound.kind, sound.brand);
+
+                        y: Rows.y(i);
+                        height: Rows.sound;
+                        background: Theme.control.with-alpha(0.35);
+                        border-radius: 6px;
+
+                        for piece in sound.pieces: PieceBody {
+                            y: 0;
+                            height: parent.height;
+                            piece: piece;
+                            tint: parent.tint.with-alpha(sound.silenced ? 0.08 : piece.selected ? 0.4 : 0.2);
+                        }
+                        Image {
+                            width: 100%;
+                            height: EditorState.waveform-height;
+                            y: (parent.height - self.height) / 2;
+                            source: sound.waveform;
+                            colorize: parent.tint;
+                            image-fit: fill;
+                            opacity: sound.silenced ? 0.25 : 1;
+                        }
+                        for piece in sound.pieces: PieceSpace { at: piece.end; }
+                        for piece in sound.pieces: PieceFrame {
+                            y: 0;
+                            height: parent.height;
+                            piece: piece;
+                            has-fades: true;
+                            // One that only follows its picture is brighter instead.
+                            visible: piece.chosen;
+                        }
+                    }
+                    // Sounds end with the picture.
+                    Rectangle {
+                        x: max(0px, EditorState.result-end * lanes.width);
+                        y: Rows.first-sound;
+                        width: max(0px, lanes.width - self.x);
+                        height: root.rows-height - self.y;
+                        background: Theme.removed;
+                    }
+
+                    PieceArea {
+                        y: Rows.ruler;
+                        height: root.rows-height - self.y;
+                    }
+                    for zoom[i] in EditorState.zooms: ZoomBar {
+                        y: Rows.ruler + Rows.video - self.height - 3px;
+                        zoom: zoom;
+                        index: i;
+                    }
+                    for piece in EditorState.pictures: PieceFrame {
+                        y: Rows.ruler;
+                        height: Rows.video;
+                        piece: piece;
+                        visible: piece.selected;
+                    }
+
+                    TimeLine {
+                        at: EditorState.drop;
+                        y: Rows.ruler - 2px;
+                        width: 4px;
+                        height: Rows.video + 4px;
+                        border-radius: 2px;
+                        background: Theme.guide;
+                    }
+                    TimeLine {
+                        at: EditorState.guide;
+                        y: Rows.ruler - 6px;
+                        width: 2px;
+                        height: root.rows-height - self.y;
+                        background: Theme.guide;
+                    }
+                    TimeLine {
+                        at: EditorState.playhead;
+                        width: 11px;
+                        height: root.rows-height;
+                        y: 0;
+                        Rectangle {
+                            y: Rows.ruler - 11px;
+                            width: 11px;
+                            height: 11px;
+                            border-radius: 5.5px;
+                            background: Theme.text;
+                        }
+                        Rectangle {
+                            y: Rows.ruler - 6px;
+                            height: parent.height - self.y;
+                            width: 1px;
+                            background: Theme.text;
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: root.labels-width + Theme.space-m;
+            ClipMap { visible: root.is-zoomed; }
+        }
+    }
+}

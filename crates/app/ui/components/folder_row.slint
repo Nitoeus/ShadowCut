@@ -1,0 +1,311 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
+import { ClipDrag } from "../clip_drag_state.slint";
+import { ClipMenuState } from "../clip_menu_state.slint";
+
+/// A visual photo-cover game category card. Clips can be dropped directly onto it.
+component FolderTile inherits Rectangle {
+    in property <string> title;
+    in property <string> details;
+    in property <image> cover;
+    /// Stands in for a missing picture.
+    in property <image> icon;
+    in property <bool> selected;
+    in property <bool> pinned;
+    /// Its menu is open.
+    in property <bool> is-asked;
+    /// Would get the clips below the mouse.
+    in property <bool> is-target;
+    out property <bool> has-focus: focus.has-focus;
+    callback clicked();
+    /// Only the icon has room.
+    in property <bool> compact;
+    callback menu-wanted(x: length, y: length, by-key: bool);
+
+    /// Belongs to the game or app itself. Shown next to its name.
+    in property <image> app-icon;
+
+    property <bool> has-cover: root.cover.width > 0 && !root.compact;
+    property <bool> is-lit: touch.has-hover || root.is-asked;
+
+    changed is-asked => {
+        if (!root.is-asked) {
+            focus.focus();
+        }
+    }
+
+    width: ClipDrag.tile-width;
+    height: ClipDrag.tile-height;
+    border-radius: Theme.radius-large;
+    border-width: focus.has-focus || root.selected || root.is-target ? 2px : 0px;
+    border-color: focus.has-focus ? Theme.focus : Theme.accent;
+    background: root.is-target ? Theme.accent-soft : root.is-lit ? Theme.control : Theme.surface;
+    clip: true;
+    animate background { duration: Theme.quick; }
+    accessible-role: tab;
+    accessible-label: root.title;
+    accessible-description: root.details;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    if root.has-cover: Image {
+        width: 100%;
+        height: 100%;
+        source: root.cover;
+        image-fit: ImageFit.cover;
+    }
+    // Keeps the text readable on every picture. Fades a little below the mouse.
+    if root.has-cover: Rectangle {
+        width: 100%;
+        height: 100%;
+        opacity: root.is-lit ? 0.85 : 1;
+        background: @linear-gradient(180deg, #00000000 0%, #00000030 40%, #000000e0 100%);
+        animate opacity { duration: Theme.quick; }
+    }
+    if root.is-target && root.has-cover: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.accent.with-alpha(0.32);
+    }
+
+    if root.compact || !root.has-cover: Image {
+        y: (root.height - self.height - (root.compact ? 0px : 56px)) / 2;
+        source: root.icon;
+        colorize: root.selected || root.is-target ? Theme.accent-text : Theme.text-muted;
+        width: root.compact ? 22px : 36px;
+        height: self.width;
+    }
+
+    if !root.compact: HorizontalLayout {
+        y: root.height - self.height;
+        height: 62px;
+        padding: Theme.space-m;
+        spacing: Theme.space-m;
+        if root.app-icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.app-icon;
+                width: 36px;
+                height: 36px;
+                image-fit: contain;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: root.has-cover ? #ffffff : Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.is-target || root.details != "": Text {
+                text: root.is-target ? Texts.get("clips.move_here") : root.details;
+                color: root.has-cover ? (root.is-target ? Theme.badge-accent : #d8dde4)
+                    : root.is-target ? Theme.accent-text : Theme.text-muted;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+    }
+    // Pin indicator badge in the top-right corner.
+    if root.pinned && !root.compact: Rectangle {
+        x: parent.width - self.width - 8px;
+        y: 8px;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: root.has-cover ? Theme.badge : Theme.veil;
+        Image {
+            source: @image-url("../icons/pin.svg");
+            colorize: root.has-cover ? Theme.on-badge : Theme.text-muted;
+            width: 13px;
+            height: 13px;
+        }
+    }
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            if (ClipMenuState.is-menu-key(event)) {
+                root.menu-wanted(root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height, true);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                root.menu-wanted(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
+            }
+        }
+    }
+}
+
+/// Goes on to the folders that do not fit.
+component ScrollButton inherits Rectangle {
+    in property <image> icon;
+    callback clicked();
+
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: touch.has-hover ? Theme.accent-hover : Theme.accent;
+    Image {
+        source: root.icon;
+        colorize: Theme.on-accent;
+        width: 18px;
+        height: 18px;
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+/// All game category cards next to each other: every clip, the games, the
+/// user's folders, and a card for a new one.
+export component FolderRow inherits TouchArea {
+    property <length> pitch: ClipDrag.tile-width + ClipDrag.tile-gap;
+    property <length> furthest: min(0px, list.width - list.content-width);
+    /// The place for a new folder is always visible, and gets small if the
+    /// folders need the room.
+    property <length> new-width: list.content-width + root.pitch <= root.width ? ClipDrag.tile-width : 58px;
+    property <length> edge: 48px;
+
+    function scroll-to(x: length) {
+        list.content-x = max(root.furthest, min(0px, x));
+    }
+
+    /// The keyboard may reach a folder that is not visible.
+    function reveal(place: int) {
+        if (place * root.pitch + list.content-x < 0) {
+            root.scroll-to(-place * root.pitch);
+        } else if (place * root.pitch + ClipDrag.tile-width + list.content-x > list.width) {
+            root.scroll-to(list.width - place * root.pitch - ClipDrag.tile-width);
+        }
+    }
+
+    function tell-place() {
+        ClipDrag.row-x = root.absolute-position.x;
+        ClipDrag.row-y = root.absolute-position.y;
+        ClipDrag.row-width = list.width;
+        ClipDrag.new-width = root.new-width;
+        ClipDrag.row-height = root.height;
+        ClipDrag.row-scroll = list.content-x;
+    }
+
+    property <length> left: root.absolute-position.x;
+    property <length> top: root.absolute-position.y;
+    property <length> scrolled: list.content-x;
+    init => { root.tell-place(); }
+    changed left => { root.tell-place(); }
+    changed top => { root.tell-place(); }
+    changed scrolled => { root.tell-place(); }
+    changed furthest => { root.scroll-to(list.content-x); }
+    property <int> revealed: ClipsState.revealed;
+    changed revealed => {
+        if (root.revealed > 0) {
+            root.reveal(root.revealed);
+            ClipsState.revealed = 0;
+        }
+    }
+    property <length> visible-width: list.width;
+    changed visible-width => { root.tell-place(); }
+    changed new-width => { root.tell-place(); }
+
+    height: ClipDrag.tile-height;
+    // The usual mouse wheel only knows up and down.
+    scroll-event(event) => {
+        if (root.furthest == 0px || event.delta-y == 0px) {
+            return reject;
+        }
+        root.scroll-to(list.content-x + event.delta-y);
+        return accept;
+    }
+
+    list := Flickable {
+        x: 0;
+        width: min(self.content-width, root.width - root.new-width - ClipDrag.tile-gap);
+        height: 100%;
+        mouse-drag-pan-enabled: false;
+        content-width: (ClipsState.games.length + 1) * root.pitch - ClipDrag.tile-gap;
+        content-height: self.height;
+
+        FolderTile {
+            x: 0;
+            title: Texts.get("clips.all");
+            details: ClipsState.summary;
+            cover: ClipsState.latest[0].preview;
+            icon: @image-url("../icons/clips.svg");
+            selected: ClipsState.game == "";
+            clicked => { ClipsState.open-game(""); }
+            changed has-focus => {
+                if (self.has-focus) {
+                    root.reveal(0);
+                }
+            }
+        }
+        for game[i] in ClipsState.games: FolderTile {
+            x: (i + 1) * root.pitch;
+            title: game.title;
+            details: game.details;
+            cover: game.cover;
+            app-icon: game.icon;
+            icon: @image-url("../icons/folder.svg");
+            pinned: game.pinned;
+            selected: ClipsState.game == game.key;
+            is-asked: ClipMenuState.asked-game == game.key;
+            is-target: ClipDrag.target == i;
+            clicked => { ClipsState.open-game(game.key); }
+            menu-wanted(x, y, by-key) => { ClipMenuState.open-game(game.key, x, y, by-key); }
+            changed has-focus => {
+                if (self.has-focus) {
+                    root.reveal(i + 1);
+                }
+            }
+        }
+    }
+    FolderTile {
+        x: list.width + ClipDrag.tile-gap;
+        width: root.new-width;
+        compact: self.width < ClipDrag.tile-width;
+        title: Texts.get("clips.new_folder");
+        icon: @image-url("../icons/add.svg");
+        is-target: ClipDrag.over-new;
+        clicked => { ClipMenuState.ask-new-folder(false); }
+    }
+    if list.content-x < 0: ScrollButton {
+        x: 6px;
+        y: (parent.height - self.height) / 2;
+        icon: @image-url("../icons/chevron-left.svg");
+        clicked => { root.scroll-to(list.content-x + root.width * 0.7); }
+    }
+    if list.content-x > root.furthest: ScrollButton {
+        x: list.width - self.width - 6px;
+        y: (parent.height - self.height) / 2;
+        icon: @image-url("../icons/chevron-right.svg");
+        clicked => { root.scroll-to(list.content-x - root.width * 0.7); }
+    }
+    // Clips at the edge pull more folders in.
+    Timer {
+        interval: 16ms;
+        running: ClipDrag.over-row && root.furthest < 0;
+        triggered => {
+            if (ClipDrag.x < root.absolute-position.x + root.edge) {
+                root.scroll-to(list.content-x + 10px);
+            } else if (ClipDrag.x > root.absolute-position.x + list.width - root.edge) {
+                root.scroll-to(list.content-x - 10px);
+            }
+        }
+    }
+}

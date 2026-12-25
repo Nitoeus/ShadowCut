@@ -1,0 +1,26 @@
+/// Translated texts from the `locales` folder.
+export global Texts {
+    /// Changes with the language, so every text is looked up again.
+    in property <int> version;
+    pure callback lookup(key: string, version: int) -> string;
+    pure callback fill(key: string, name: string, value: string, version: int) -> string;
+
+    public pure function get(key: string) -> string {
+        return root.lookup(key, root.version);
+    }
+
+    /// Such as `10 MB`.
+    public pure function megabytes(count: int) -> string {
+        return root.fill("export.megabytes", "count", count, root.version);
+    }
+
+    /// Such as `1.5×`.
+    public pure function speed(factor: float) -> string {
+        return factor == 0.5 ? root.get("viewer.speed_half") : factor == 1.5 ? root.get("viewer.speed_more") : factor + "×";
+    }
+
+    /// Such as `150%`. Languages put the sign in different places.
+    public pure function percent(part: float) -> string {
+        return root.fill("unit.percent", "count", round(part * 100), root.version);
+    }
+}

@@ -1,0 +1,84 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { TitleBar, WindowAction } from "../title_bar_state.slint";
+
+/// Tells the window where the shown top line has something to click.
+export component TitleBarAreas inherits Rectangle {
+    in property <length> left-start;
+    in property <length> left-end;
+    in property <length> middle-start;
+    in property <length> middle-end;
+    in property <length> right-start;
+
+    function publish() {
+        TitleBar.left-start = root.left-start;
+        TitleBar.left-end = root.left-end;
+        TitleBar.middle-start = root.middle-start;
+        TitleBar.middle-end = root.middle-end;
+        TitleBar.right-start = root.right-start;
+    }
+
+    init => { root.publish(); }
+    changed left-start => { root.publish(); }
+    changed left-end => { root.publish(); }
+    changed middle-start => { root.publish(); }
+    changed middle-end => { root.publish(); }
+    changed right-start => { root.publish(); }
+}
+
+component WindowButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> hovered;
+    in property <bool> closes;
+    callback clicked();
+
+    property <bool> is-lit: root.hovered || touch.has-hover;
+
+    width: TitleBar.button-width;
+    height: TitleBar.height;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Rectangle {
+        width: 34px;
+        height: 32px;
+        border-radius: Theme.radius;
+        background: !root.is-lit ? transparent : root.closes ? Theme.danger : Theme.veil-hover;
+        animate background { duration: Theme.quick; }
+        Image {
+            source: root.icon;
+            colorize: !root.is-lit ? Theme.text-muted : root.closes ? Theme.on-danger : Theme.text;
+            width: 18px;
+            height: 18px;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+/// The buttons of the window. They stay reachable in front of every dialog.
+export component WindowButtons inherits HorizontalLayout {
+    width: TitleBar.buttons-width;
+    height: TitleBar.height;
+
+    WindowButton {
+        icon: @image-url("../icons/minimize.svg");
+        label: Texts.get("window.minimize");
+        clicked => { TitleBar.act(WindowAction.minimize); }
+    }
+    WindowButton {
+        icon: TitleBar.maximized ? @image-url("../icons/restore.svg") : @image-url("../icons/maximize.svg");
+        label: TitleBar.maximized ? Texts.get("window.restore") : Texts.get("window.maximize");
+        hovered: TitleBar.maximize-hovered;
+        clicked => { TitleBar.act(WindowAction.maximize); }
+    }
+    WindowButton {
+        icon: @image-url("../icons/close.svg");
+        label: Texts.get("window.close");
+        closes: true;
+        clicked => { TitleBar.act(WindowAction.close); }
+    }
+}

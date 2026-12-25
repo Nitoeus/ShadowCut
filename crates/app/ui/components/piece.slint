@@ -1,0 +1,123 @@
+import { Theme } from "../theme.slint";
+import { EditorState, PieceView } from "../editor_state.slint";
+
+/// The space between two pieces.
+global Piece {
+    out property <length> gap: 4px;
+}
+
+/// Where a piece is on the timeline.
+component Place inherits Rectangle {
+    in property <PieceView> piece;
+    x: root.piece.start * EditorState.timeline-width + Piece.gap / 2;
+    width: max(1px, (root.piece.end - root.piece.start) * EditorState.timeline-width - Piece.gap);
+    border-radius: 5px;
+}
+
+/// The ground of a piece, below its pictures or its waveform.
+export component PieceBody inherits Place {
+    in property <color> tint;
+
+    background: root.tint;
+    accessible-role: list-item;
+    accessible-label: root.piece.label;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.piece.selected;
+}
+
+/// Tells above the pictures which piece this is, in a color of its own.
+export component PieceTitle inherits Rectangle {
+    in property <PieceView> piece;
+
+    // A piece may start far outside, but its name stays visible.
+    property <length> start: max(0px, root.piece.start * EditorState.timeline-width + Piece.gap / 2);
+    x: root.start;
+    width: max(1px, min(EditorState.timeline-width, root.piece.end * EditorState.timeline-width - Piece.gap / 2) - root.start);
+    border-radius: 4px;
+    background: Theme.piece(root.piece.tone);
+    clip: true;
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 6px;
+        if root.width > 30px: Text {
+            text: root.piece.title;
+            color: Theme.on-piece;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.width > 110px: Text {
+            text: root.piece.length;
+            color: Theme.on-piece;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Covers what is drawn over the space between two sounds.
+export component PieceSpace inherits Rectangle {
+    in property <float> at;
+    x: root.at * EditorState.timeline-width - self.width / 2;
+    width: Piece.gap;
+    background: Theme.surface;
+}
+
+/// Shows that an edge can be pulled.
+component EdgeHandle inherits Rectangle {
+    width: 7px;
+    background: Theme.focus;
+    border-radius: 3px;
+    Rectangle {
+        width: 1px;
+        height: min(14px, parent.height / 2);
+        background: Theme.background;
+    }
+}
+
+component FadeHandle inherits Rectangle {
+    in property <float> at;
+    in property <length> origin;
+
+    x: root.at * EditorState.timeline-width - root.origin - self.width / 2;
+    y: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    background: Theme.focus;
+    Rectangle {
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.background;
+    }
+}
+
+/// Frames a selected piece. The mouse is handled by the whole timeline.
+export component PieceFrame inherits Place {
+    in property <bool> has-fades;
+
+    border-width: 2px;
+    border-color: Theme.focus;
+
+    if root.piece.chosen && root.width > 28px: EdgeHandle {
+        x: 0;
+        height: parent.height;
+    }
+    if root.piece.chosen && root.width > 28px: EdgeHandle {
+        x: parent.width - self.width;
+        height: parent.height;
+    }
+    if root.has-fades && root.piece.chosen && root.width > 40px: FadeHandle {
+        at: root.piece.fade-in;
+        origin: root.x;
+    }
+    if root.has-fades && root.piece.chosen && root.width > 40px: FadeHandle {
+        at: root.piece.fade-out;
+        origin: root.x;
+    }
+}

@@ -1,0 +1,139 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ViewerState } from "../viewer_state.slint";
+import { Floating } from "floating.slint";
+import { MarkSign } from "mark_sign.slint";
+import { Slider } from "slider.slint";
+
+/// One end of what will be cut out.
+component TrimHandle inherits Rectangle {
+    /// From 0 to 1.
+    in property <float> value;
+    in property <length> track;
+    in property <length> track-start;
+    in property <string> label;
+    in property <bool> is-end;
+    callback moved(at: float);
+
+    function nudge(steps: float) {
+        root.moved(max(0, min(1, root.value + steps / 100)));
+    }
+
+    // The ends stand outside of what they keep.
+    x: root.track-start + root.track * root.value - (root.is-end ? 0px : self.width);
+    width: 10px;
+    border-radius: 4px;
+    background: touch.has-hover || touch.pressed ? Theme.accent-hover : Theme.accent;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: round(root.value * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-action-increment => { root.nudge(1); }
+    accessible-action-decrement => { root.nudge(-1); }
+    forward-focus: focus;
+
+    Rectangle {
+        width: 2px;
+        height: 8px;
+        border-radius: 1px;
+        background: Theme.on-accent;
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) {
+                root.nudge(-1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.nudge(1);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: ew-resize;
+        moved => {
+            root.moved(max(0, min(1, root.value + (self.mouse-x - self.pressed-x) / root.track)));
+        }
+    }
+}
+
+/// Chooses the time that is played, and what will be cut out.
+export component TimeBar inherits Rectangle {
+    property <length> track-start: 6px;
+    property <length> track: root.width - 2 * root.track-start;
+
+    height: 24px;
+
+    if ViewerState.is-trimming: Rectangle {
+        x: root.track-start + root.track * ViewerState.trim-start;
+        width: root.track * (ViewerState.trim-end - ViewerState.trim-start);
+        background: Theme.accent-soft;
+    }
+    slider := Slider {
+        width: 100%;
+        label: Texts.get("viewer.time");
+        value: ViewerState.progress;
+        changed-to(at) => { ViewerState.scrub(at); }
+        released => { ViewerState.scrub-done(); }
+        pointed-at(at) => { ViewerState.point-at(at); }
+    }
+    for mark[i] in ViewerState.marks: MarkSign {
+        x: root.track-start + root.track * mark.position - self.width / 2;
+        y: -4px;
+        time: mark.label;
+        clicked => { ViewerState.go-to-mark(i); }
+    }
+    if ViewerState.is-trimming: TrimHandle {
+        value: ViewerState.trim-start;
+        track: root.track;
+        track-start: root.track-start;
+        label: Texts.get("viewer.trim_start");
+        moved(at) => { ViewerState.trim(false, at); }
+    }
+    if ViewerState.is-trimming: TrimHandle {
+        value: ViewerState.trim-end;
+        track: root.track;
+        track-start: root.track-start;
+        is-end: true;
+        label: Texts.get("viewer.trim_end");
+        moved(at) => { ViewerState.trim(true, at); }
+    }
+
+    if slider.has-hover && ViewerState.hover-picture.width > 0: Floating {
+        width: self.height * ViewerState.hover-picture.width / max(1, ViewerState.hover-picture.height);
+        height: 90px;
+        x: max(0px, min(root.width - self.width, root.track-start + root.track * slider.pointed - self.width / 2));
+        y: -self.height - Theme.space-m;
+        radius: Theme.radius;
+
+        Rectangle {
+            border-radius: Theme.radius;
+            clip: true;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: ViewerState.hover-picture;
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height - Theme.space-xs;
+                width: time.preferred-width + 2 * Theme.space-s;
+                height: 20px;
+                border-radius: 4px;
+                background: Theme.badge;
+                time := Text {
+                    text: ViewerState.hover-time;
+                    color: Theme.on-badge;
+                    font-size: Theme.font-small;
+                }
+            }
+        }
+    }
+}

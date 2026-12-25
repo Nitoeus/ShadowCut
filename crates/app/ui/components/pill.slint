@@ -1,0 +1,67 @@
+import { Theme } from "../theme.slint";
+import { Hint } from "hint.slint";
+
+/// A round button of the top line, with an icon, a text or both.
+export component Pill inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <color> foreground: Theme.text-muted;
+    in property <bool> bold;
+    /// Appears below the mouse.
+    in property <string> hint;
+    out property <bool> has-hover: touch.has-hover;
+    callback clicked();
+
+    height: 30px;
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-action-default => { touch.clicked(); }
+    forward-focus: focus;
+
+    HorizontalLayout {
+        padding-left: root.text == "" ? 8px : 14px;
+        padding-right: self.padding-left;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                colorize: root.foreground;
+                width: 18px;
+                height: 18px;
+            }
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: root.foreground;
+            font-size: Theme.font-body;
+            font-weight: root.bold ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            Hint.hide();
+            root.clicked();
+        }
+        changed has-hover => {
+            if (root.hint != "") {
+                Hint.hover(self.has-hover, root.hint, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+            }
+        }
+    }
+}

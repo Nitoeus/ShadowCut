@@ -1,0 +1,103 @@
+import { AppState, ClipsState, Page } from "state.slint";
+import { ClipMenuState } from "clip_menu_state.slint";
+import { AddClipState } from "editor_state.slint";
+import { FilesState } from "files_state.slint";
+
+/// Clips that follow the mouse. The Rust side takes over outside the window.
+export global ClipDrag {
+    in-out property <bool> active;
+    /// Where the mouse is in the window.
+    in-out property <length> x;
+    in-out property <length> y;
+    /// The clip that the mouse took, maybe together with all selected ones.
+    out property <int> clip: -1;
+    in property <int> count;
+    in property <string> text;
+    in property <string> title;
+    in property <image> preview;
+
+    /// Where the folders are on the page. The row of folders keeps this right.
+    in-out property <length> row-x;
+    in-out property <length> row-y;
+    in-out property <length> row-width;
+    in-out property <length> row-height;
+    /// How far the row is scrolled. Negative like in every scrolled area.
+    in-out property <length> row-scroll;
+    /// The place for a new folder follows after this gap.
+    in-out property <length> new-width;
+    // Low windows need their room for the clips.
+    property <bool> is-low: AppState.window-height < 640px;
+    out property <length> tile-width: self.is-low ? 204px : 272px;
+    out property <length> tile-height: self.is-low ? 122px : 162px;
+    out property <length> tile-gap: 12px;
+
+    property <bool> is-level: self.active && AppState.page == Page.clips
+        && self.y >= self.row-y && self.y < self.row-y + self.row-height;
+    out property <bool> over-row: self.is-level && self.x >= self.row-x && self.x < self.row-x + self.row-width;
+    property <length> new-x: self.row-x + self.row-width + self.tile-gap;
+    out property <bool> over-new: self.is-level && self.x >= self.new-x && self.x < self.new-x + self.new-width;
+    property <length> along: self.x - self.row-x - self.row-scroll;
+    /// All clips come first in the row, and are no folder.
+    property <int> place: self.over-row && mod(self.along, self.tile-width + self.tile-gap) < self.tile-width
+        ? floor(self.along / (self.tile-width + self.tile-gap)) - 1 : -1;
+    /// The folder below the mouse that can take the clips, or -1.
+    out property <int> target: self.place < 0 || self.place >= ClipsState.games.length ? -1
+        : ClipsState.games[self.place].key == ClipMenuState.source ? -1
+        : self.place;
+
+    // The same for the editor: its list of files, and the top of its timeline.
+    in-out property <length> files-x;
+    in-out property <length> files-y;
+    in-out property <length> files-width;
+    in-out property <length> files-height;
+    in-out property <length> files-scroll;
+    in-out property <length> timeline-y;
+
+    out property <bool> in-editor: self.active && AppState.page == Page.editor;
+    property <int> files-row: self.in-editor && FilesState.visible
+        && self.x >= self.files-x && self.x < self.files-x + self.files-width
+        && self.y >= self.files-y && self.y < self.files-y + self.files-height
+        ? floor((self.y - self.files-y - self.files-scroll) / FilesState.row-height) : -1;
+    /// The key of the folder below the mouse that can take the clips, or empty.
+    out property <string> files-target: self.files-row < 0 || self.files-row >= FilesState.rows.length ? ""
+        : FilesState.rows[self.files-row].key == ClipMenuState.source ? ""
+        : FilesState.rows[self.files-row].key;
+    out property <bool> over-timeline: self.in-editor && self.y >= self.timeline-y;
+
+    callback started(id: int);
+    callback moved();
+    callback ended();
+
+    public function start(id: int) {
+        self.clip = id;
+        self.active = true;
+        self.started(id);
+    }
+
+    public function follow(x: length, y: length) {
+        self.x = x;
+        self.y = y;
+        self.moved();
+    }
+
+    public function release() {
+        if (!self.active) {
+            return;
+        }
+        if (self.over-new) {
+            ClipMenuState.ask-new-folder(true);
+        } else if (self.files-target != "") {
+            ClipMenuState.move-to(self.files-target);
+        } else if (self.over-timeline) {
+            AddClipState.add-chosen();
+        } else if (self.target >= 0) {
+            ClipMenuState.move-to(ClipsState.games[self.target].key);
+        }
+        self.cancel();
+    }
+
+    public function cancel() {
+        self.active = false;
+        self.ended();
+    }
+}

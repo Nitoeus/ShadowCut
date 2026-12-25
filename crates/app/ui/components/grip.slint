@@ -1,0 +1,73 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+
+/// Moves a row to another place, by dragging or with the arrow keys.
+export component Grip inherits Rectangle {
+    in property <int> index;
+    in property <int> count;
+    in property <string> name;
+    in property <length> row-distance;
+    /// Shared by all rows, so the keyboard stays with the one that moved.
+    in-out property <int> follow: -1;
+    /// The place where the row would land, or -1.
+    out property <int> target: -1;
+    callback moved(from: int, to: int);
+
+    function place(distance: length) -> int {
+        return max(0, min(root.count - 1, root.index + round(distance / root.row-distance)));
+    }
+
+    function step(to: int) {
+        root.moved(root.index, to);
+        root.follow = to;
+    }
+
+    width: 16px;
+    border-radius: 4px;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+
+    accessible-role: button;
+    accessible-label: Texts.get("editor.move") + ": " + root.name;
+    forward-focus: focus;
+
+    changed follow => {
+        if (root.follow == root.index) {
+            focus.focus();
+        }
+    }
+
+    Image {
+        source: @image-url("../icons/grip.svg");
+        colorize: touch.has-hover || touch.pressed ? Theme.text : Theme.text-muted;
+        width: 16px;
+        height: 16px;
+    }
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow && root.index > 0) {
+                root.step(root.index - 1);
+                return accept;
+            }
+            if (event.text == Key.DownArrow && root.index + 1 < root.count) {
+                root.step(root.index + 1);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: self.pressed ? grabbing : grab;
+        moved => { root.target = root.place(self.mouse-y - self.pressed-y); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up && root.target >= 0) {
+                root.moved(root.index, root.target);
+            }
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                root.target = -1;
+            }
+        }
+    }
+}

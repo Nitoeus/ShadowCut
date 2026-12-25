@@ -1,0 +1,223 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { AppState, Connection, Page, SettingsState } from "../state.slint";
+import { UpdateState } from "../update_state.slint";
+import { TitleBar } from "../title_bar_state.slint";
+import { Hint } from "hint.slint";
+import { Pill } from "pill.slint";
+import { TitleBarAreas } from "title_bar.slint";
+
+/// Windows 11 Fluent horizontal navigation tab with bottom Azure indicator bar.
+component FluentNavItem inherits Rectangle {
+    in property <Page> page;
+    in property <string> name;
+    in property <image> icon;
+    in property <bool> compact;
+    property <bool> selected: AppState.page == root.page;
+    property <color> icon-color: root.selected ? Theme.accent-text : touch.has-hover ? Theme.text : Theme.text-muted;
+    property <color> label-color: root.selected ? Theme.text : touch.has-hover ? Theme.text : Theme.text-muted;
+
+    height: 36px;
+    min-width: root.compact ? 40px : 0px;
+    border-radius: Theme.radius;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    background: root.selected ? Theme.surface : touch.has-hover ? Theme.veil : transparent;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: tab;
+    accessible-label: root.name;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { AppState.open(root.page); }
+    forward-focus: focus;
+
+    HorizontalLayout {
+        padding-left: root.compact ? 10px : Theme.space-m;
+        padding-right: self.padding-left;
+        spacing: 7px;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                colorize: root.icon-color;
+                width: 16px;
+                height: 16px;
+            }
+        }
+        if !root.compact: Text {
+            text: root.name;
+            color: root.label-color;
+            font-size: Theme.font-body;
+            font-weight: root.selected ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                AppState.open(root.page);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            Hint.hide();
+            AppState.open(root.page);
+        }
+        changed has-hover => {
+            if (root.compact) {
+                Hint.hover(self.has-hover, root.name, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+            }
+        }
+    }
+}
+
+/// What the service does now, on every page. A click saves or stops it.
+component StatusView inherits HorizontalLayout {
+    in property <bool> compact;
+
+    spacing: Theme.space-s;
+
+    if UpdateState.is-new && !AppState.recording: Pill {
+        icon: @image-url("../icons/download.svg");
+        text: root.compact ? "" : UpdateState.version;
+        hint: Texts.fill("update.available", "version", UpdateState.version, Texts.version);
+        foreground: Theme.accent-text;
+        background: self.has-hover ? Theme.accent.with-alpha(0.28) : Theme.accent-soft;
+        clicked => {
+            SettingsState.tab = SettingsState.about-tab;
+            AppState.open(Page.settings);
+        }
+        accessible-label: self.hint;
+    }
+    if AppState.connection == Connection.offline: Pill {
+        icon: @image-url("../icons/replay.svg");
+        text: root.compact ? "" : Texts.get("record.off");
+        hint: Texts.get("record.connect_again");
+        background: self.has-hover ? Theme.veil-hover : Theme.veil;
+        clicked => { AppState.connect-again(); }
+        accessible-label: Texts.get("record.off") + ". " + self.hint;
+    }
+    if AppState.replay-running: Pill {
+        icon: @image-url("../icons/replay.svg");
+        text: root.compact || AppState.recording ? "" : SettingsState.replay-short;
+        hint: SettingsState.replay-save;
+        foreground: Theme.secondary-text;
+        background: self.has-hover ? Theme.secondary.with-alpha(0.32) : Theme.secondary-soft;
+        clicked => { AppState.save-replay(); }
+        accessible-label: self.hint;
+    }
+    if AppState.recording: Pill {
+        icon: @image-url("../icons/stop.svg");
+        text: AppState.recording-time;
+        bold: true;
+        hint: Texts.get("record.stop");
+        foreground: Theme.on-danger;
+        background: self.has-hover ? Theme.danger-hover : Theme.danger;
+        clicked => { AppState.toggle-recording(); }
+        accessible-label: self.hint;
+    }
+}
+
+/// Horizontal Fluent Native navigation bar combined with the window title bar.
+export component TopBar inherits Rectangle {
+    /// The name of the program.
+    in property <string> name;
+    /// Shows only icons in narrow windows.
+    in property <bool> compact;
+
+    property <length> right-start: root.width - max(TitleBar.buttons-width, Theme.space-s) - Theme.space-s - status.width;
+
+    height: TitleBar.height;
+    vertical-stretch: 0;
+    background: Theme.chrome;
+
+    TitleBarAreas {
+        middle-start: menu.x;
+        middle-end: menu.x + menu.width;
+        right-start: root.right-start;
+    }
+
+    brand := HorizontalLayout {
+        x: Theme.space-l;
+        width: self.preferred-width;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../../../../assets/icon.svg");
+                width: 24px;
+                height: 24px;
+            }
+        }
+        if !root.compact: Text {
+            text: root.name;
+            color: Theme.text;
+            font-size: Theme.font-title;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    // Centered horizontal Fluent tabs, yielding cleanly when the window narrows.
+    menu := Rectangle {
+        property <length> selected-x: AppState.page == Page.record ? record.x + record.width / 2
+            : AppState.page == Page.clips ? clips.x + clips.width / 2
+            : AppState.page == Page.editor ? editor.x + editor.width / 2
+            : settings.x + settings.width / 2;
+
+        x: max(brand.x + brand.width + Theme.space-m, min((root.width - self.width) / 2, root.right-start - self.width - Theme.space-m));
+        y: (parent.height - self.height) / 2;
+        width: tabs.preferred-width;
+        height: 36px;
+
+        tabs := HorizontalLayout {
+            spacing: 4px;
+
+            record := FluentNavItem {
+                page: Page.record;
+                name: Texts.get("nav.record");
+                icon: @image-url("../icons/record.svg");
+                compact: root.compact;
+            }
+            clips := FluentNavItem {
+                page: Page.clips;
+                name: Texts.get("nav.clips");
+                icon: @image-url("../icons/clips.svg");
+                compact: root.compact;
+            }
+            editor := FluentNavItem {
+                page: Page.editor;
+                name: Texts.get("nav.editor");
+                icon: @image-url("../icons/scissors.svg");
+                compact: root.compact;
+            }
+            settings := FluentNavItem {
+                page: Page.settings;
+                name: Texts.get("nav.settings");
+                icon: @image-url("../icons/settings.svg");
+                compact: root.compact;
+            }
+        }
+        // Slides to the page that was chosen.
+        Rectangle {
+            x: menu.selected-x - self.width / 2;
+            y: parent.height - self.height;
+            width: 24px;
+            height: 3px;
+            border-radius: 1.5px;
+            background: Theme.accent;
+            animate x { duration: Theme.calm; easing: ease-out-quart; }
+        }
+    }
+    status := StatusView {
+        x: root.right-start;
+        y: (parent.height - self.height) / 2;
+        width: self.preferred-width;
+        height: 30px;
+        compact: root.compact;
+    }
+}

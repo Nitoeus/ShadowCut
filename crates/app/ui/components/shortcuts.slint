@@ -1,0 +1,94 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Texts } from "../texts.slint";
+import { AppButton } from "button.slint";
+import { Dialog } from "dialog.slint";
+
+component Shortcut inherits HorizontalLayout {
+    in property <string> keys;
+    in property <string> action;
+
+    spacing: Theme.space-m;
+    Text {
+        text: root.action;
+        color: Theme.text;
+        font-size: Theme.font-small;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+    Rectangle {
+        horizontal-stretch: 0;
+        height: 22px;
+        border-radius: 5px;
+        background: Theme.control;
+        HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            Text {
+                text: root.keys;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+/// What the keyboard can do in the editor.
+export component ShortcutsDialog inherits Dialog {
+    callback close();
+
+    /// The list below has this many rows.
+    property <int> count: 26;
+    property <length> list-height: root.count * 27px - 5px;
+
+    title: Texts.get("editor.keys");
+
+    // More than fits into a small window.
+    ScrollView {
+        height: min(root.list-height, AppState.window-height - 190px);
+        content-width: self.visible-width;
+        content-height: root.list-height;
+        VerticalLayout {
+            width: parent.visible-width;
+            padding-right: Theme.space-m;
+            spacing: 5px;
+            Shortcut { keys: "Space"; action: Texts.get("editor.key_play"); }
+            Shortcut { keys: "Page Up / Down"; action: Texts.get("files.previous") + " / " + Texts.get("files.next"); }
+            Shortcut { keys: "Shift + Delete"; action: Texts.get("files.delete"); }
+            Shortcut { keys: "S"; action: Texts.get("editor.key_split"); }
+            Shortcut { keys: "Q / W"; action: Texts.get("editor.key_side"); }
+            Shortcut { keys: "Delete"; action: Texts.get("editor.delete"); }
+            Shortcut { keys: "Ctrl + C / X / V"; action: Texts.get("editor.key_copy"); }
+            Shortcut { keys: "Ctrl + D"; action: Texts.get("editor.duplicate"); }
+            Shortcut { keys: Texts.get("editor.key_click"); action: Texts.get("editor.key_several"); }
+            Shortcut { keys: Texts.get("editor.key_box"); action: Texts.get("editor.key_mark"); }
+            Shortcut { keys: "Ctrl + A"; action: Texts.get("editor.select_all"); }
+            Shortcut { keys: "K"; action: Texts.get("editor.key_link"); }
+            Shortcut { keys: "N"; action: Texts.get("editor.key_magnet"); }
+            Shortcut { keys: Texts.get("editor.key_drag"); action: Texts.get("editor.key_exact"); }
+            Shortcut { keys: "L"; action: Texts.get("editor.key_loop"); }
+            Shortcut { keys: "Z"; action: Texts.get("editor.zoom_add"); }
+            Shortcut { keys: Texts.get("editor.key_preview"); action: Texts.get("editor.key_enlarge"); }
+            Shortcut { keys: "P"; action: Texts.get("editor.save_picture"); }
+            Shortcut { keys: "I / O"; action: Texts.get("editor.key_trim"); }
+            Shortcut { keys: "← / →"; action: Texts.get("editor.key_step"); }
+            Shortcut { keys: "Shift + ← / →"; action: Texts.get("editor.key_long_step"); }
+            Shortcut { keys: "↑ / ↓"; action: Texts.get("editor.key_cuts"); }
+            Shortcut { keys: "Home / End"; action: Texts.get("editor.key_edge"); }
+            Shortcut { keys: "Ctrl + Z / Y"; action: Texts.get("editor.key_undo"); }
+            Shortcut { keys: Texts.get("editor.key_wheel"); action: Texts.get("editor.key_zoom"); }
+            Shortcut { keys: "Shift + Z"; action: Texts.get("editor.fit"); }
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        AppButton {
+            text: Texts.get("editor.keys_close");
+            clicked => { root.close(); }
+        }
+    }
+}

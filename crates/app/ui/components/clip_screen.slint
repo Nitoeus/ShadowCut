@@ -1,0 +1,33 @@
+import { LivePreview, LookState } from "../look_state.slint";
+import { ClipPicture } from "clip_picture.slint";
+
+/// The picture of a clip, which plays it silently while the mouse rests there.
+export component ClipScreen inherits ClipPicture {
+    in property <int> file-id;
+    in property <image> still;
+    /// The mouse is on it, or on what belongs to it.
+    in property <bool> pointed;
+    out property <bool> is-live: LivePreview.clip == root.file-id && LivePreview.picture.width > 0;
+
+    /// It only plays once until the mouse comes back.
+    property <bool> was-asked;
+
+    source: root.is-live ? LivePreview.picture : root.still;
+    icon: @image-url("../icons/clips.svg");
+
+    changed pointed => {
+        root.was-asked = false;
+        if (!root.pointed) {
+            LivePreview.stop();
+        }
+    }
+    Timer {
+        interval: 500ms;
+        running: root.pointed && !root.was-asked && LookState.live-previews;
+        triggered => {
+            root.was-asked = true;
+            LivePreview.start(root.file-id);
+        }
+    }
+    @children
+}

@@ -1,0 +1,116 @@
+import { Theme } from "../theme.slint";
+import { Hint } from "hint.slint";
+
+export enum ButtonKind { normal, primary, danger, quiet, veil }
+
+export component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <ButtonKind> kind: ButtonKind.normal;
+    in property <bool> enabled: true;
+    /// Read aloud, and needed when the button only has an icon.
+    in property <string> label: root.text;
+    /// Appears below the mouse. Explains buttons that only have an icon.
+    in property <string> hint: root.text == "" ? root.label : "";
+    /// For the most important button of a card.
+    in property <bool> large;
+    /// The hotkey that does the same, shown behind the text.
+    in property <string> hotkey;
+    /// Only for icons whose color has a meaning.
+    in property <color> icon-color: root.foreground;
+    out property <bool> has-focus: focus.has-focus;
+    callback clicked();
+
+    property <bool> filled: root.kind == ButtonKind.primary || root.kind == ButtonKind.danger;
+    property <color> foreground: root.kind == ButtonKind.primary ? Theme.on-accent
+        : root.kind == ButtonKind.danger ? Theme.on-danger
+        : Theme.text;
+
+    height: root.large ? 48px : Theme.control-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    opacity: root.enabled ? 1 : 0.45;
+    background: root.kind == ButtonKind.primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : root.kind == ButtonKind.danger ? (touch.has-hover ? Theme.danger-hover : Theme.danger)
+        : root.kind == ButtonKind.veil ? (touch.has-hover ? Theme.veil-hover : Theme.veil)
+        : touch.has-hover ? Theme.control-hover
+        : root.kind == ButtonKind.normal ? Theme.control
+        : transparent;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { touch.clicked(); }
+    forward-focus: focus;
+
+    HorizontalLayout {
+        padding-left: root.text == "" ? 8px : Theme.space-l;
+        padding-right: self.padding-left;
+        spacing: Theme.space-s;
+        alignment: center;
+
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                colorize: root.icon-color;
+                width: 18px;
+                height: self.width;
+            }
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: root.foreground;
+            font-size: Theme.font-body;
+            font-weight: root.filled ? 600 : 400;
+            vertical-alignment: center;
+        }
+        if root.hotkey != "": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 22px;
+                border-radius: 5px;
+                background: root.foreground.with-alpha(0.14);
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    Text {
+                        text: root.hotkey;
+                        color: root.foreground;
+                        font-size: Theme.font-small;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            Hint.hide();
+            root.clicked();
+        }
+        changed has-hover => {
+            if (root.hint != "") {
+                Hint.hover(self.has-hover, root.hint, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+ShadowCut uses the libraries avcodec, avformat, avutil and swresample of FFmpeg 9.1
+(https://ffmpeg.org) under the GNU Lesser General Public License. They are not changed,
+and can be replaced by other builds with the same file names.
+
+Their files come from https://github.com/BtbN/FFmpeg-Builds, which also has the scripts
+that built them. The exact build is named in scripts/get-ffmpeg.ps1 of the source code of
+ShadowCut, https://github.com/Nitoeus/ShadowCut.
+
+The source code of FFmpeg: https://git.ffmpeg.org/ffmpeg.git, branch release/9.1

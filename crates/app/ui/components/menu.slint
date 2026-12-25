@@ -1,0 +1,150 @@
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Floating } from "floating.slint";
+import { Entrance } from "transition.slint";
+
+export enum MenuKind { none, pieces, clip, folders, game, clips-page, sort }
+
+/// The menu of the right mouse button. Only one is open at a time.
+export global OpenMenu {
+    in-out property <MenuKind> kind: MenuKind.none;
+    out property <length> x;
+    out property <length> y;
+    /// Opened with a key, so keys also choose in it.
+    out property <bool> by-key;
+
+    public function show(kind: MenuKind, x: length, y: length, by-key: bool) {
+        self.x = x;
+        self.y = y;
+        self.by-key = by-key;
+        self.kind = kind;
+    }
+
+    public function close() {
+        self.kind = MenuKind.none;
+    }
+}
+
+export component MenuItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <string> keys;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    callback clicked();
+
+    function choose() {
+        // The menu is still visible for a moment after a choice.
+        if (OpenMenu.kind == MenuKind.none) {
+            return;
+        }
+        OpenMenu.close();
+        root.clicked();
+    }
+
+    // The longest menu still fits into a low window.
+    height: max(24px, min(36px, (AppState.window-height - 60px) / 16));
+    border-radius: 6px;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    background: root.enabled && touch.has-hover ? Theme.control-hover : transparent;
+    opacity: root.enabled ? 1 : 0.4;
+
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.choose(); }
+    forward-focus: focus;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: Theme.space-m;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                colorize: root.active ? Theme.accent-text : Theme.text-muted;
+                width: 18px;
+                height: 18px;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.active ? Theme.accent-text : Theme.text;
+            font-size: Theme.font-menu;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: root.keys;
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.choose();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.choose(); }
+    }
+}
+
+/// Sets groups of items apart.
+export component MenuSpace inherits Rectangle {
+    height: 7px;
+}
+
+/// Closes the menu with Escape.
+export component MenuKeys inherits FocusScope {
+    key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            OpenMenu.close();
+            return accept;
+        }
+        return reject;
+    }
+}
+
+/// Shows items where the mouse was, but always within the window.
+export component MenuLayer inherits Rectangle {
+    /// The menu was closed and is about to disappear.
+    in property <bool> closing;
+    in property <length> menu-width: 312px;
+
+    entrance := Entrance { leaves: root.closing; }
+    TouchArea {
+        enabled: !root.closing;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                OpenMenu.close();
+            }
+        }
+    }
+    Floating {
+        width: root.menu-width;
+        height: content.preferred-height;
+        x: max(Theme.space-s, min(root.width - self.width - Theme.space-s, OpenMenu.x - root.absolute-position.x));
+        y: max(Theme.space-s, min(root.height - self.height - Theme.space-s, OpenMenu.y - root.absolute-position.y)) - (1 - entrance.progress) * Theme.rise / 2;
+        opacity: entrance.progress;
+        radius: Theme.radius;
+
+        // Clicks between the items do not close the menu.
+        TouchArea { }
+        content := VerticalLayout {
+            padding: 6px;
+            @children
+        }
+    }
+}

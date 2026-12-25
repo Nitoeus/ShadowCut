@@ -1,0 +1,284 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
+import { ClipDrag } from "../clip_drag_state.slint";
+import { ClipAction, ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { FilesState } from "../files_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { FileEntry } from "file_entry.slint";
+import { SettingTile } from "setting_tile.slint";
+import { SortButton } from "sort_choice.slint";
+
+/// What the mouse does since it went down on the list.
+enum Pull { none, carry, sweep, nothing }
+
+/// What can be done with all marked clips.
+component MarkedBar inherits Rectangle {
+    border-radius: Theme.radius-large;
+    background: Theme.card;
+
+    VerticalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-xs;
+        HorizontalLayout {
+            padding-left: Theme.space-xs;
+            Text {
+                text: ClipsState.selected-text;
+                color: Theme.text;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/close.svg");
+                label: Texts.get("clips.select_none");
+                clicked => { ClipsState.select-none(); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            move := SettingTile {
+                icon: @image-url("../icons/folder.svg");
+                text: Texts.get("files.move");
+                label: Texts.get("clips.move");
+                clicked => {
+                    ClipMenuState.use-selected();
+                    ClipMenuState.open-folders(move.absolute-position.x, move.absolute-position.y, false);
+                }
+            }
+            SettingTile {
+                icon: @image-url("../icons/copy.svg");
+                text: Texts.get("clips.copy");
+                clicked => {
+                    ClipMenuState.use-selected();
+                    ClipMenuState.run(ClipAction.copy);
+                }
+            }
+            SettingTile {
+                icon: @image-url("../icons/delete.svg");
+                text: Texts.get("clips.delete");
+                clicked => {
+                    ClipMenuState.use-selected();
+                    ClipMenuState.question = ClipQuestion.delete;
+                }
+            }
+        }
+    }
+}
+
+/// All folders below each other. The clips of the open one follow it. The mouse
+/// marks clips when it is pulled up or down, and carries them otherwise.
+export component FilesPanel inherits Rectangle {
+    property <Pull> pull;
+    /// The row where the mouse went down.
+    property <int> pressed-row: -1;
+    property <bool> adds;
+    property <bool> extends;
+
+    function tell-place() {
+        ClipDrag.files-x = list.absolute-position.x;
+        ClipDrag.files-y = list.absolute-position.y;
+        ClipDrag.files-width = list.width;
+        ClipDrag.files-height = list.height;
+        ClipDrag.files-scroll = list.content-y;
+    }
+
+    function reveal() {
+        if (FilesState.revealed < 0 || list.height <= 0px) {
+            return;
+        }
+        // Leaves some of the rows above visible, too.
+        list.content-y = min(0px, max(list.height - FilesState.rows.length * FilesState.row-height, list.height / 3 - FilesState.revealed * FilesState.row-height));
+        FilesState.revealed = -1;
+    }
+
+    function scroll-by(distance: length) {
+        list.content-y = min(0px, max(min(0px, list.height - FilesState.rows.length * FilesState.row-height), list.content-y + distance));
+    }
+
+    /// The row at a height of the list, which may be behind the last one.
+    pure function row-at(y: length) -> int {
+        return max(0, min(FilesState.rows.length, floor((y - list.content-y) / FilesState.row-height)));
+    }
+
+    function sweep() {
+        FilesState.sweep(root.pressed-row, root.row-at(touch.mouse-y), root.adds);
+    }
+
+    function start-pull() {
+        if (root.pull != Pull.none || max(abs(touch.mouse-x - touch.pressed-x), abs(touch.mouse-y - touch.pressed-y)) < 6px) {
+            return;
+        }
+        // For Escape, which ends it.
+        keys.focus();
+        if (root.pressed-row < FilesState.rows.length && !FilesState.rows[root.pressed-row].is-folder
+            && (FilesState.rows[root.pressed-row].selected || abs(touch.mouse-x - touch.pressed-x) > abs(touch.mouse-y - touch.pressed-y))) {
+            root.pull = Pull.carry;
+            ClipDrag.start(FilesState.rows[root.pressed-row].id);
+        } else {
+            root.pull = Pull.sweep;
+        }
+    }
+
+    function click() {
+        if (root.pressed-row >= FilesState.rows.length) {
+            ClipsState.select-none();
+        } else if (FilesState.rows[root.pressed-row].is-folder) {
+            FilesState.toggle-folder(FilesState.rows[root.pressed-row].key);
+        } else if (root.extends) {
+            keys.focus();
+            FilesState.mark-to(FilesState.rows[root.pressed-row].id);
+        } else if (root.adds) {
+            keys.focus();
+            FilesState.mark(FilesState.rows[root.pressed-row].id);
+        } else {
+            FilesState.open-clip(FilesState.rows[root.pressed-row].id);
+        }
+    }
+
+    property <length> left: list.absolute-position.x;
+    property <length> top: list.absolute-position.y;
+    property <length> list-width: list.width;
+    property <length> list-height: list.height;
+    property <length> scrolled: list.content-y;
+    property <int> revealed: FilesState.revealed;
+    init => {
+        FilesState.panel-width = self.width;
+        root.tell-place();
+        root.reveal();
+    }
+    changed width => { FilesState.panel-width = self.width; }
+    changed left => { root.tell-place(); }
+    changed top => { root.tell-place(); }
+    changed list-width => { root.tell-place(); }
+    changed list-height => {
+        root.tell-place();
+        root.reveal();
+    }
+    changed scrolled => { root.tell-place(); }
+    changed revealed => { root.reveal(); }
+
+    background: Theme.surface;
+    border-radius: Theme.radius-large;
+
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape && ClipDrag.active) {
+                ClipDrag.cancel();
+                root.pull = Pull.nothing;
+                return accept;
+            }
+            if (ClipsState.selected-count == 0) {
+                return reject;
+            }
+            if (event.text == Key.Escape) {
+                ClipsState.select-none();
+                if (touch.pressed) {
+                    root.pull = Pull.nothing;
+                }
+                return accept;
+            }
+            if (event.text == Key.Delete) {
+                ClipMenuState.use-selected();
+                ClipMenuState.question = ClipQuestion.delete;
+                return accept;
+            }
+            return reject;
+        }
+    }
+    VerticalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-xs;
+        HorizontalLayout {
+            padding-left: Theme.space-xs;
+            Text {
+                text: Texts.get("files.title");
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            SortButton {
+                kind: ButtonKind.quiet;
+                compact: true;
+            }
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/add.svg");
+                label: Texts.get("clips.new_folder");
+                clicked => { ClipMenuState.ask-new-folder(false); }
+            }
+        }
+        touch := TouchArea {
+            property <int> hovered: self.has-hover && root.pull == Pull.none ? root.row-at(self.mouse-y) : -1;
+
+            vertical-stretch: 1;
+            mouse-cursor: self.hovered >= 0 && self.hovered < FilesState.rows.length ? pointer : default;
+            moved => {
+                root.start-pull();
+                if (root.pull == Pull.sweep) {
+                    root.sweep();
+                } else if (root.pull == Pull.carry && ClipDrag.active) {
+                    ClipDrag.follow(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+            clicked => {
+                if (root.pull == Pull.none) {
+                    root.click();
+                }
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    root.pull = Pull.none;
+                    root.pressed-row = root.row-at(self.mouse-y);
+                    root.adds = event.modifiers.control;
+                    root.extends = event.modifiers.shift;
+                    if (event.button == PointerEventButton.right && root.pressed-row < FilesState.rows.length) {
+                        FilesState.open-menu(FilesState.rows[root.pressed-row], self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
+                    }
+                } else if (event.kind == PointerEventKind.up) {
+                    ClipDrag.release();
+                } else if (event.kind == PointerEventKind.cancel && ClipDrag.active) {
+                    ClipDrag.cancel();
+                }
+            }
+            changed pressed => {
+                if (!self.pressed) {
+                    if (root.pull == Pull.sweep) {
+                        FilesState.sweep-done();
+                    }
+                    root.pull = Pull.none;
+                }
+            }
+
+            list := ListView {
+                width: 100%;
+                height: 100%;
+                for row[index] in FilesState.rows: FileEntry {
+                    width: parent.visible-width;
+                    entry: row;
+                    has-hover: touch.hovered == index;
+                }
+            }
+        }
+        // Appears when the mouse is done, so nothing moves below it.
+        if ClipsState.selected-count > 0 && root.pull != Pull.sweep: MarkedBar { }
+    }
+    // More clips come in while the mouse is at an edge.
+    Timer {
+        interval: 16ms;
+        running: root.pull == Pull.sweep && touch.pressed && (touch.mouse-y < 20px || touch.mouse-y > touch.height - 20px);
+        triggered => {
+            root.scroll-by(touch.mouse-y < 20px ? 8px : -8px);
+            root.sweep();
+        }
+    }
+}

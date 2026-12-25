@@ -1,0 +1,39 @@
+/// Which parts of the properties are open.
+export struct OpenModules {
+    place: bool,
+    color: bool,
+    zoom: bool,
+    fade: bool,
+    sound: bool,
+}
+
+/// What the user can change about the look of the window.
+export global LookState {
+    /// Cards play their clip while the mouse rests on them.
+    in-out property <bool> live-previews: true;
+    /// Buttons take the color of the open game.
+    in-out property <bool> game-colors: true;
+    /// Missing pictures of games come from the shops of Steam and Microsoft.
+    in-out property <bool> online-pictures: true;
+    /// How large the parts of the editor were pulled, or 0 for the usual size.
+    in-out property <length> files-width;
+    in-out property <length> timeline-height;
+    in-out property <length> properties-width;
+    /// The settings of what is chosen are next to the preview.
+    in-out property <bool> shows-properties: true;
+    in-out property <OpenModules> open-modules: { place: true, color: true };
+    callback changed();
+
+    /// Newest, oldest, largest or smallest clips first, or by name.
+    in-out property <int> clip-order;
+    callback order-changed();
+}
+
+/// The one clip that plays without sound on its card.
+export global LivePreview {
+    /// Its place in the list of all clips, or -1.
+    in property <int> clip: -1;
+    in property <image> picture;
+    callback start(clip: int);
+    callback stop();
+}

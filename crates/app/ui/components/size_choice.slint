@@ -1,0 +1,25 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Segments } from "segments.slint";
+
+/// How large a new file may become. Sizes that are too small for the length
+/// cannot be chosen.
+export component SizeChoice inherits HorizontalLayout {
+    /// For every size, whether the clip fits.
+    in property <[bool]> possible;
+    in-out property <int> choice;
+    out property <bool> fits: root.choice == 0 || root.possible[root.choice];
+
+    Segments {
+        background: Theme.control;
+        options: [
+            Texts.get("export.original"),
+            Texts.megabytes(10),
+            Texts.megabytes(25),
+            Texts.megabytes(50),
+        ];
+        disabled: [false, !root.possible[1], !root.possible[2], !root.possible[3]];
+        index: root.choice;
+        chosen(index) => { root.choice = index; }
+    }
+}

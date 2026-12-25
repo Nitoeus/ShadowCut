@@ -1,0 +1,63 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
+import { ClipAction, ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+
+/// What can be done with all selected clips.
+export component SelectionBar inherits HorizontalLayout {
+    in property <bool> compact;
+
+    spacing: Theme.space-s;
+    VerticalLayout {
+        alignment: center;
+        AppButton {
+            kind: ButtonKind.quiet;
+            icon: @image-url("../icons/close.svg");
+            label: Texts.get("clips.select_none");
+            clicked => { ClipsState.select-none(); }
+        }
+    }
+    Text {
+        text: ClipsState.selected-text;
+        color: Theme.text;
+        font-size: Theme.font-body;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            AppButton {
+                kind: ButtonKind.primary;
+                icon: @image-url("../icons/folder.svg");
+                text: Texts.get("clips.move");
+                clicked => {
+                    ClipMenuState.use-selected();
+                    ClipMenuState.open-folders(self.absolute-position.x, self.absolute-position.y + self.height + Theme.space-xs, self.has-focus);
+                }
+            }
+            AppButton {
+                icon: @image-url("../icons/copy.svg");
+                text: root.compact ? "" : Texts.get("clips.copy");
+                label: Texts.get("clips.copy");
+                clicked => {
+                    ClipMenuState.use-selected();
+                    ClipMenuState.run(ClipAction.copy);
+                }
+            }
+            AppButton {
+                icon: @image-url("../icons/delete.svg");
+                text: root.compact ? "" : Texts.get("clips.delete");
+                label: Texts.get("clips.delete");
+                clicked => {
+                    ClipMenuState.use-selected();
+                    ClipMenuState.question = ClipQuestion.delete;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,216 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { EditorState, SettingId, SettingModule } from "../editor_state.slint";
+import { LookState } from "../look_state.slint";
+import { AppButton } from "button.slint";
+import { ColorModule, Explanation, FadeModule, PlaceModule } from "picture_modules.slint";
+import { Module } from "setting_module.slint";
+import { SettingRow } from "setting_row.slint";
+
+/// A part of the clip in which the picture comes closer.
+component ZoomModule inherits Module {
+    module: SettingModule.zoom;
+    icon: @image-url("../icons/closer.svg");
+    title: Texts.get("setting.zoom_title");
+    tint: Theme.zoom;
+    view: EditorState.zoom-module;
+
+    if EditorState.has-zoom: VerticalLayout {
+        spacing: 10px;
+        SettingRow {
+            id: SettingId.zoom;
+            view: EditorState.zoom-settings.factor;
+            label: Texts.get("setting.zoom");
+            tint: Theme.zoom;
+        }
+        SettingRow {
+            id: SettingId.across;
+            view: EditorState.zoom-settings.across;
+            label: Texts.get("setting.across");
+            centered: true;
+            tint: Theme.zoom;
+        }
+        SettingRow {
+            id: SettingId.down;
+            view: EditorState.zoom-settings.down;
+            label: Texts.get("setting.down");
+            centered: true;
+            tint: Theme.zoom;
+        }
+        SettingRow {
+            id: SettingId.start;
+            view: EditorState.zoom-settings.start;
+            label: Texts.get("setting.start");
+            tint: Theme.zoom;
+        }
+        SettingRow {
+            id: SettingId.length;
+            view: EditorState.zoom-settings.length;
+            label: Texts.get("setting.length");
+            tint: Theme.zoom;
+        }
+        AppButton {
+            icon: @image-url("../icons/delete.svg");
+            text: Texts.get("editor.zoom_remove");
+            clicked => {
+                EditorState.stop-typing();
+                EditorState.remove-zoom();
+            }
+        }
+    }
+    if !EditorState.has-zoom: VerticalLayout {
+        spacing: Theme.space-m;
+        Explanation {
+            text: EditorState.has-several-zooms ? Texts.get("setting.several_zooms") : Texts.get("setting.no_zoom");
+        }
+        if !EditorState.has-several-zooms: AppButton {
+            icon: @image-url("../icons/closer.svg");
+            text: Texts.get("editor.zoom_add");
+            clicked => { EditorState.add-zoom(); }
+        }
+    }
+}
+
+component SoundModule inherits Module {
+    module: SettingModule.sound;
+    icon: @image-url("../icons/sound.svg");
+    title: Texts.get("settings.sound");
+    tint: Theme.secondary;
+    view: EditorState.sound-module;
+    // Without a picture there is nothing else to see.
+    open: LookState.open-modules.sound || !EditorState.has-picture;
+    toggled => {
+        LookState.open-modules.sound = !LookState.open-modules.sound;
+        LookState.changed();
+    }
+
+    SettingRow {
+        id: SettingId.volume;
+        view: EditorState.sound-settings.volume;
+        label: Texts.get("editor.volume");
+        tint: Theme.secondary;
+    }
+    SettingRow {
+        id: SettingId.fade-in;
+        view: EditorState.sound-settings.fade-in;
+        label: Texts.get("setting.fade_in");
+        tint: Theme.secondary;
+    }
+    SettingRow {
+        id: SettingId.fade-out;
+        view: EditorState.sound-settings.fade-out;
+        label: Texts.get("setting.fade_out");
+        tint: Theme.secondary;
+    }
+}
+
+/// The settings of the chosen pieces or zoom, next to the preview.
+export component PropertiesPanel inherits Rectangle {
+    property <bool> is-empty: !EditorState.has-picture && !EditorState.has-sounds;
+    property <int> selected-zoom: EditorState.selected-zoom;
+    property <bool> has-chosen-zoom: root.selected-zoom >= 0;
+    /// Whoever clicks a zoom wants to change it. Its part is open until then.
+    property <bool> shows-chosen-zoom: true;
+
+    changed selected-zoom => { root.shows-chosen-zoom = true; }
+
+    background: Theme.surface;
+    border-radius: Theme.radius-large;
+
+    // A click next to the settings ends typing.
+    TouchArea {
+        clicked => { EditorState.stop-typing(); }
+    }
+    VerticalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-xs;
+        HorizontalLayout {
+            height: Theme.control-height;
+            padding-left: Theme.space-xs;
+            padding-right: Theme.space-xs;
+            spacing: Theme.space-s;
+            Text {
+                text: Texts.get("setting.title");
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if EditorState.selection-text != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 24px;
+                    border-radius: 12px;
+                    background: Theme.accent-soft;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        Text {
+                            text: EditorState.selection-text;
+                            color: Theme.accent-text;
+                            font-size: Theme.font-small;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+        if root.is-empty: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            padding: Theme.space-l;
+            spacing: Theme.space-m;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 28px;
+                    background: Theme.card;
+                    Image {
+                        source: @image-url("../icons/settings.svg");
+                        colorize: Theme.text-muted;
+                        width: 24px;
+                        height: 24px;
+                    }
+                }
+            }
+            Text {
+                text: Texts.get("setting.empty");
+                color: Theme.text-muted;
+                font-size: 13px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+        if !root.is-empty: scroll := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: modules.preferred-height;
+            modules := VerticalLayout {
+                width: scroll.visible-width;
+                spacing: Theme.space-s;
+                alignment: start;
+                // A chosen zoom comes first, so it is visible at once.
+                if root.has-chosen-zoom: ZoomModule {
+                            open: root.shows-chosen-zoom;
+                    toggled => { root.shows-chosen-zoom = !root.shows-chosen-zoom; }
+                }
+                if EditorState.has-picture: PlaceModule { }
+                if EditorState.has-picture: ColorModule { }
+                if EditorState.has-one-picture && !root.has-chosen-zoom: ZoomModule {
+                            open: LookState.open-modules.zoom;
+                    toggled => {
+                        LookState.open-modules.zoom = !LookState.open-modules.zoom;
+                        LookState.changed();
+                    }
+                }
+                if EditorState.has-picture: FadeModule { }
+                if EditorState.has-sounds: SoundModule { }
+            }
+        }
+    }
+}

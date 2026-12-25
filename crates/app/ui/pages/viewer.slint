@@ -1,0 +1,370 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { TitleBar } from "../title_bar_state.slint";
+import { ViewerState } from "../viewer_state.slint";
+import { AppButton, ButtonKind } from "../components/button.slint";
+import { PreviewVolume } from "../components/preview_volume.slint";
+import { TimeBar } from "../components/time_bar.slint";
+import { TitleBarAreas } from "../components/title_bar.slint";
+import { TrimRow } from "../components/trim_row.slint";
+
+/// The way back, the name of the clip and what can be done with it. Also the
+/// title bar.
+component ViewerHeader inherits Rectangle {
+    /// Without room for texts, the buttons only have icons.
+    property <bool> compact: root.width < 1000px;
+    property <length> right-start: root.width - max(TitleBar.buttons-width, Theme.space-m) - Theme.space-s - actions.width;
+
+    height: TitleBar.height;
+    background: Theme.chrome;
+
+    TitleBarAreas {
+        left-start: back.x;
+        left-end: back.x + back.width;
+        right-start: root.right-start;
+    }
+    back := AppButton {
+        x: Theme.space-m;
+        y: (parent.height - self.height) / 2;
+        width: self.preferred-width;
+        kind: ButtonKind.quiet;
+        icon: @image-url("../icons/back.svg");
+        label: Texts.get("viewer.back");
+        clicked => { ViewerState.leave(); }
+    }
+    HorizontalLayout {
+        x: back.x + back.width + Theme.space-s;
+        width: max(0px, root.right-start - self.x - Theme.space-m);
+        spacing: Theme.space-m;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: ViewerState.title;
+                color: Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if ViewerState.details != "": Text {
+                text: ViewerState.details;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+    }
+    actions := HorizontalLayout {
+        x: root.right-start;
+        y: (parent.height - self.height) / 2;
+        width: self.preferred-width;
+        height: Theme.control-height;
+        spacing: root.compact ? Theme.space-xs : Theme.space-s;
+        AppButton {
+            kind: ButtonKind.quiet;
+            enabled: ViewerState.current >= 0;
+            icon: ViewerState.is-favourite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
+            icon-color: ViewerState.is-favourite ? Theme.star : Theme.text;
+            label: ViewerState.is-favourite ? Texts.get("clips.remove_favourite") : Texts.get("clips.add_favourite");
+            clicked => { ViewerState.toggle-favourite(); }
+        }
+        AppButton {
+            kind: ButtonKind.quiet;
+            enabled: ViewerState.current >= 0;
+            icon: @image-url("../icons/delete.svg");
+            text: root.compact ? "" : Texts.get("viewer.delete");
+            label: Texts.get("files.delete");
+            clicked => { ClipMenuState.ask-delete(ViewerState.current); }
+        }
+        AppButton {
+            kind: ButtonKind.quiet;
+            icon: @image-url("../icons/folder.svg");
+            text: root.compact ? "" : Texts.get("clips.show");
+            label: Texts.get("clips.show");
+            clicked => { ViewerState.show-in-folder(); }
+        }
+        AppButton {
+            kind: ButtonKind.quiet;
+            icon: @image-url("../icons/copy.svg");
+            text: root.compact ? "" : Texts.get("clips.copy");
+            label: Texts.get("clips.copy");
+            clicked => { ViewerState.copy(); }
+        }
+        AppButton {
+            kind: ButtonKind.primary;
+            enabled: ViewerState.current >= 0;
+            icon: @image-url("../icons/scissors.svg");
+            text: root.compact ? "" : Texts.get("clips.edit");
+            label: Texts.get("clips.edit");
+            clicked => { ViewerState.edit(); }
+        }
+    }
+}
+
+component RoundPlay inherits AppButton {
+    width: 40px;
+    height: 40px;
+    border-radius: self.height / 2;
+    kind: ButtonKind.primary;
+    icon: ViewerState.is-playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play.svg");
+    label: ViewerState.is-playing ? Texts.get("editor.pause") : Texts.get("clips.play");
+    clicked => { ViewerState.toggle-play(); }
+}
+
+/// The time to choose, and below it everything that plays.
+component ViewerControls inherits Rectangle {
+    out property <bool> has-mouse: area.has-hover;
+
+    height: ViewerState.controls-height;
+    border-radius: Theme.radius-large;
+    background: ViewerState.is-full-screen ? Theme.surface.with-alpha(0.94) : Theme.surface;
+
+    // Clicks between the buttons do not reach the picture.
+    area := TouchArea { }
+    TimeBar {
+        x: Theme.space-l;
+        y: 6px;
+        width: parent.width - 2 * Theme.space-l;
+    }
+    if ViewerState.is-trimming: TrimRow {
+        x: Theme.space-l;
+        y: 84px;
+        width: parent.width - 2 * Theme.space-l;
+        compact: root.width < 860px;
+    }
+    HorizontalLayout {
+        x: Theme.space-l;
+        y: play.y;
+        height: play.height;
+        width: self.preferred-width;
+        spacing: Theme.space-m;
+        Text {
+            text: ViewerState.time + " / " + ViewerState.total;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+        }
+        if root.width > 640px && ViewerState.position != "": Text {
+            text: ViewerState.position;
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+    play := HorizontalLayout {
+        x: (root.width - self.width) / 2;
+        y: 34px;
+        width: self.preferred-width;
+        height: 40px;
+        spacing: root.width < 640px ? 0px : Theme.space-m;
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/previous.svg");
+                label: Texts.get("files.previous");
+                enabled: ViewerState.has-previous;
+                clicked => { ViewerState.go(false); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/back-5.svg");
+                label: Texts.get("editor.back_5");
+                clicked => { ViewerState.jump(-5); }
+            }
+        }
+        RoundPlay { }
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/forward-5.svg");
+                label: Texts.get("editor.forward_5");
+                clicked => { ViewerState.jump(5); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/next.svg");
+                label: Texts.get("files.next");
+                enabled: ViewerState.has-next;
+                clicked => { ViewerState.go(true); }
+            }
+        }
+    }
+    HorizontalLayout {
+        x: root.width - self.width - Theme.space-m;
+        y: play.y;
+        height: play.height;
+        width: self.preferred-width;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                text: Texts.speed(ViewerState.speed);
+                label: Texts.get("viewer.speed");
+                hint: self.label;
+                clicked => { ViewerState.next-speed(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ViewerState.is-trimming ? ButtonKind.normal : ButtonKind.quiet;
+                icon: @image-url("../icons/split.svg");
+                label: Texts.get("viewer.trim");
+                clicked => {
+                    if (ViewerState.is-trimming) {
+                        ViewerState.end-trim();
+                    } else {
+                        ViewerState.start-trim();
+                    }
+                }
+            }
+        }
+        PreviewVolume { has-slider: root.width > 820px; }
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: ViewerState.is-full-screen ? @image-url("../icons/full-screen-off.svg") : @image-url("../icons/full-screen.svg");
+                label: ViewerState.is-full-screen ? Texts.get("viewer.window") : Texts.get("viewer.full_screen");
+                clicked => { ViewerState.toggle-full-screen(); }
+            }
+        }
+    }
+}
+
+export component ViewerPage inherits Rectangle {
+    property <bool> is-full: ViewerState.is-full-screen;
+    property <bool> has-dialog: ClipMenuState.question != ClipQuestion.none;
+    /// In full screen, the controls leave while the mouse rests.
+    property <bool> is-awake: true;
+    property <bool> has-controls: !root.is-full || root.is-awake || !ViewerState.is-playing;
+
+    function wake() {
+        root.is-awake = true;
+        rest.restart();
+    }
+
+    function measure() {
+        ViewerState.picture-width = screen.width;
+        ViewerState.picture-height = screen.height;
+        ViewerState.resized();
+    }
+
+    background: root.is-full ? #000000 : Theme.background;
+
+    init => { keys.focus(); }
+    // Whatever had the focus is gone with the dialog, and with it all keys.
+    changed has-dialog => {
+        if (!root.has-dialog) {
+            keys.focus();
+        }
+    }
+    changed is-full => { root.wake(); }
+
+    rest := Timer {
+        interval: 2500ms;
+        running: root.is-full;
+        triggered => { root.is-awake = controls.has-mouse; }
+    }
+
+    // Keys reach this after the focused button did not want them.
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (root.has-dialog || event.modifiers.alt) {
+                return reject;
+            }
+            if (event.modifiers.control) {
+                if (event.text == "c") {
+                    ViewerState.copy();
+                    return accept;
+                }
+                return reject;
+            }
+            if (event.text == " ") {
+                ViewerState.toggle-play();
+            } else if (event.text == Key.LeftArrow) {
+                ViewerState.jump(-5);
+            } else if (event.text == Key.RightArrow) {
+                ViewerState.jump(5);
+            } else if (event.text == Key.PageUp) {
+                ViewerState.go(false);
+            } else if (event.text == Key.PageDown) {
+                ViewerState.go(true);
+            } else if (event.text == "f" || event.text == "F") {
+                ViewerState.toggle-full-screen();
+            } else if (event.text == "i" || event.text == "ı" || event.text == "I") {
+                ViewerState.trim-here(false);
+            } else if (event.text == "o" || event.text == "O") {
+                ViewerState.trim-here(true);
+            } else if (event.text == "e" || event.text == "E") {
+                ViewerState.edit();
+            } else if (event.text == Key.Delete) {
+                if (ViewerState.current >= 0) {
+                    ClipMenuState.ask-delete(ViewerState.current);
+                }
+            } else if (event.text == Key.Escape) {
+                if (ViewerState.is-trimming) {
+                    ViewerState.end-trim();
+                } else if (root.is-full) {
+                    ViewerState.toggle-full-screen();
+                } else {
+                    ViewerState.leave();
+                }
+            } else {
+                return reject;
+            }
+            root.wake();
+            return accept;
+        }
+
+        if !root.is-full: ViewerHeader {
+            y: 0;
+            width: 100%;
+        }
+        screen := Rectangle {
+            x: root.is-full ? 0px : Theme.space-m;
+            y: root.is-full ? 0px : TitleBar.height + Theme.space-m;
+            width: parent.width - 2 * self.x;
+            height: root.is-full ? parent.height : max(1px, controls.y - self.y - Theme.space-s);
+            border-radius: root.is-full ? 0px : Theme.radius-large;
+            background: root.is-full ? #000000 : #0e1013;
+            clip: true;
+
+            init => { root.measure(); }
+            changed width => { root.measure(); }
+            changed height => { root.measure(); }
+
+            Image {
+                width: 100%;
+                height: 100%;
+                source: ViewerState.picture;
+                image-fit: contain;
+            }
+            TouchArea {
+                mouse-cursor: root.has-controls ? default : none;
+                moved => { root.wake(); }
+                changed mouse-x => { root.wake(); }
+                changed mouse-y => { root.wake(); }
+                clicked => { ViewerState.toggle-play(); }
+                // Its two clicks stopped and started again.
+                double-clicked => { ViewerState.toggle-full-screen(); }
+            }
+        }
+        controls := ViewerControls {
+            x: root.is-full ? max(Theme.space-l, (parent.width - self.width) / 2) : Theme.space-m;
+            y: parent.height - self.height - (root.is-full ? Theme.space-l : Theme.space-m);
+            width: root.is-full ? min(1000px, parent.width - 2 * Theme.space-l) : parent.width - 2 * Theme.space-m;
+            visible: root.has-controls;
+        }
+    }
+}

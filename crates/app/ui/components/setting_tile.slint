@@ -1,0 +1,75 @@
+import { Theme } from "../theme.slint";
+import { EditorState } from "../editor_state.slint";
+
+/// A small picture or icon with its name below, for something that one click does.
+export component SettingTile inherits Rectangle {
+    in property <string> text;
+    /// The full name, read aloud.
+    in property <string> label: root.text;
+    in property <image> icon;
+    /// Shown instead of an icon.
+    in property <brush> swatch;
+    in property <bool> has-swatch;
+    in property <bool> selected;
+    callback clicked();
+
+    height: 54px;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    preferred-width: 0px;
+    border-radius: Theme.radius;
+    border-width: focus.has-focus || root.selected ? 2px : 0px;
+    border-color: focus.has-focus ? Theme.focus : Theme.accent;
+    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.field-hover : Theme.field;
+    animate background { duration: Theme.quick; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: root.has-swatch;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    if root.has-swatch: Rectangle {
+        x: 7px;
+        y: 7px;
+        width: parent.width - 14px;
+        height: 20px;
+        border-radius: 4px;
+        background: root.swatch;
+    }
+    if !root.has-swatch: Image {
+        y: 8px;
+        source: root.icon;
+        colorize: Theme.text;
+        width: 18px;
+        height: 18px;
+    }
+    Text {
+        x: 3px;
+        y: 31px;
+        width: parent.width - 6px;
+        height: 16px;
+        text: root.text;
+        color: root.selected ? Theme.accent-text : Theme.text-muted;
+        font-size: 11px;
+        font-weight: root.selected ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => {
+            EditorState.stop-typing();
+            root.clicked();
+        }
+    }
+}

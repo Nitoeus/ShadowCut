@@ -1,0 +1,32 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { PreviewSound } from "../viewer_state.slint";
+import { IconToggle } from "icon_toggle.slint";
+import { Slider } from "slider.slint";
+
+/// Changes how loud clips are heard here, but no file.
+export component PreviewVolume inherits HorizontalLayout {
+    in property <bool> has-slider: true;
+
+    spacing: Theme.space-xs;
+    VerticalLayout {
+        alignment: center;
+        IconToggle {
+            icon: PreviewSound.muted || PreviewSound.volume == 0 ? @image-url("../icons/muted.svg") : @image-url("../icons/sound.svg");
+            label: PreviewSound.muted ? Texts.get("viewer.unmute") : Texts.get("viewer.mute");
+            active: PreviewSound.muted;
+            active-color: Theme.danger;
+            clicked => { PreviewSound.toggle(); }
+        }
+    }
+    if root.has-slider: VerticalLayout {
+        alignment: center;
+        Slider {
+            width: 84px;
+            label: Texts.get("viewer.volume");
+            value: PreviewSound.volume;
+            active: !PreviewSound.muted;
+            changed-to(volume) => { PreviewSound.choose(volume); }
+        }
+    }
+}

@@ -1,0 +1,77 @@
+import { Theme } from "../theme.slint";
+
+component Segment inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    opacity: root.enabled ? 1 : 0.4;
+
+    border-radius: Theme.radius - 2px;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-m;
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.accent-text : Theme.text-muted;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Switches between a few views. The owner changes `index` after `chosen`.
+export component Segments inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index;
+    /// Which options cannot be chosen, if any.
+    in property <[bool]> disabled;
+    callback chosen(index: int);
+
+    height: Theme.control-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: Theme.radius;
+    background: Theme.surface;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for option[i] in root.options: Segment {
+            text: option;
+            selected: i == root.index;
+            enabled: !root.disabled[i];
+            clicked => { root.chosen(i); }
+        }
+    }
+}

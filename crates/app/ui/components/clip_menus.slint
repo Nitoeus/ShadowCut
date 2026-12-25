@@ -1,0 +1,269 @@
+import { ScrollView } from "std-widgets.slint";
+import { Texts } from "../texts.slint";
+import { AppState, ClipsState, Page } from "../state.slint";
+import { ClipAction, ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { ClipConfirmation, NewFolderDialog, RenameDialog } from "clip_questions.slint";
+import { MenuItem, MenuKeys, MenuKind, MenuLayer, MenuSpace, OpenMenu } from "menu.slint";
+import { SortMenu } from "sort_choice.slint";
+import { Linger } from "transition.slint";
+
+component MoveItem inherits MenuItem {
+    icon: @image-url("../icons/folder.svg");
+    text: Texts.get("clips.move");
+    // Appears in the same place.
+    clicked => { ClipMenuState.open-folders(OpenMenu.x, OpenMenu.y, OpenMenu.by-key); }
+}
+
+component CopyItem inherits MenuItem {
+    icon: @image-url("../icons/copy.svg");
+    text: Texts.get("clips.copy");
+    keys: "Ctrl + C";
+    clicked => { ClipMenuState.run(ClipAction.copy); }
+}
+
+component FavouriteItem inherits MenuItem {
+    icon: ClipMenuState.is-favourite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
+    text: ClipMenuState.is-favourite ? Texts.get("clips.remove_favourite") : Texts.get("clips.add_favourite");
+    clicked => { ClipMenuState.run(ClipAction.toggle-favourite); }
+}
+
+component DeleteItem inherits MenuItem {
+    icon: @image-url("../icons/delete.svg");
+    text: Texts.get("clips.delete");
+    keys: "Delete";
+    clicked => { ClipMenuState.question = ClipQuestion.delete; }
+}
+
+/// For several selected clips.
+component SelectedClipsMenu inherits MenuLayer {
+    init => {
+        if (OpenMenu.by-key) {
+            first.focus();
+        } else {
+            keys.focus();
+        }
+    }
+
+    keys := MenuKeys {
+        VerticalLayout {
+            first := MoveItem { }
+            FavouriteItem { }
+            CopyItem { }
+            MenuSpace { }
+            DeleteItem { }
+        }
+    }
+}
+
+/// The folders that the chosen clips can go to.
+component FoldersMenu inherits MenuLayer {
+    init => {
+        if (OpenMenu.by-key) {
+            first.focus();
+        } else {
+            keys.focus();
+        }
+    }
+
+    keys := MenuKeys {
+        VerticalLayout {
+            first := MenuItem {
+                icon: @image-url("../icons/add.svg");
+                text: Texts.get("clips.new_folder_menu");
+                clicked => { ClipMenuState.ask-new-folder(true); }
+            }
+            MenuSpace { }
+            ScrollView {
+                height: min(list.preferred-height, max(180px, AppState.window-height * 0.5));
+                content-width: self.visible-width;
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    for game in ClipsState.games: MenuItem {
+                        icon: @image-url("../icons/folder.svg");
+                        text: game.title;
+                        enabled: game.key != ClipMenuState.source;
+                        clicked => { ClipMenuState.move-to(game.key); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ClipMenu inherits MenuLayer {
+    init => {
+        if (OpenMenu.by-key) {
+            first.focus();
+        } else {
+            keys.focus();
+        }
+    }
+
+    keys := MenuKeys {
+        VerticalLayout {
+            first := MenuItem {
+                icon: @image-url("../icons/play.svg");
+                text: Texts.get("clips.play");
+                keys: AppState.page == Page.editor ? "" : "Enter";
+                clicked => { ClipMenuState.run(ClipAction.play); }
+            }
+            MenuItem {
+                icon: @image-url("../icons/scissors.svg");
+                text: Texts.get("clips.edit");
+                keys: AppState.page == Page.editor ? "Enter" : "";
+                clicked => { ClipMenuState.run(ClipAction.edit); }
+            }
+            MenuItem {
+                icon: @image-url("../icons/folder.svg");
+                text: Texts.get("clips.show");
+                clicked => { ClipMenuState.run(ClipAction.show-in-folder); }
+            }
+            MenuSpace { }
+            FavouriteItem { }
+            MoveItem { }
+            CopyItem { }
+            MenuItem {
+                icon: @image-url("../icons/rename.svg");
+                text: Texts.get("clips.rename");
+                keys: "F2";
+                clicked => { ClipMenuState.question = ClipQuestion.rename; }
+            }
+            MenuItem {
+                icon: @image-url("../icons/picture.svg");
+                text: Texts.get("clips.use_as_cover");
+                clicked => { ClipMenuState.run(ClipAction.use-as-cover); }
+            }
+            MenuSpace { }
+            if ClipMenuState.has-draft: MenuItem {
+                icon: @image-url("../icons/undo.svg");
+                text: Texts.get("clips.remove_draft");
+                clicked => { ClipMenuState.question = ClipQuestion.remove-draft; }
+            }
+            DeleteItem { }
+        }
+    }
+}
+
+component GameMenu inherits MenuLayer {
+    init => {
+        if (OpenMenu.by-key) {
+            first.focus();
+        } else {
+            keys.focus();
+        }
+    }
+
+    keys := MenuKeys {
+        VerticalLayout {
+            if AppState.page == Page.clips && ClipsState.game != ClipMenuState.game: MenuItem {
+                icon: @image-url("../icons/clips.svg");
+                text: Texts.get("clips.open_game");
+                keys: "Enter";
+                clicked => { ClipsState.open-game(ClipMenuState.game); }
+            }
+            first := MenuItem {
+                icon: @image-url("../icons/folder.svg");
+                text: Texts.get("clips.open_folder");
+                clicked => { ClipsState.open-folder(ClipMenuState.game); }
+            }
+            MenuItem {
+                icon: @image-url("../icons/pin.svg");
+                text: ClipMenuState.is-pinned ? Texts.get("clips.unpin") : Texts.get("clips.pin");
+                clicked => { ClipMenuState.pin(); }
+            }
+            MenuSpace { }
+            MenuItem {
+                icon: @image-url("../icons/picture.svg");
+                text: Texts.get("clips.picture");
+                clicked => { ClipsState.choose-cover(ClipMenuState.game); }
+            }
+            if ClipMenuState.has-own-cover: MenuItem {
+                icon: @image-url("../icons/undo.svg");
+                text: Texts.get("clips.reset_cover");
+                clicked => { ClipMenuState.reset-cover(); }
+            }
+            if ClipMenuState.is-empty: MenuSpace { }
+            if ClipMenuState.is-empty: MenuItem {
+                icon: @image-url("../icons/delete.svg");
+                text: Texts.get("clips.delete_folder");
+                clicked => { ClipMenuState.delete-folder(); }
+            }
+        }
+    }
+}
+
+component ClipsPageMenu inherits MenuLayer {
+    init => { keys.focus(); }
+
+    keys := MenuKeys {
+        VerticalLayout {
+            MenuItem {
+                icon: @image-url("../icons/folder.svg");
+                text: Texts.get("clips.open_folder");
+                clicked => { ClipsState.open-folder(ClipsState.game); }
+            }
+            MenuItem {
+                icon: @image-url("../icons/add.svg");
+                text: Texts.get("clips.new_folder_menu");
+                clicked => { ClipMenuState.ask-new-folder(false); }
+            }
+            MenuItem {
+                icon: @image-url("../icons/select-all.svg");
+                text: Texts.get("clips.select_all");
+                keys: "Ctrl + A";
+                clicked => { ClipsState.select-all(); }
+            }
+            MenuItem {
+                icon: @image-url("../icons/replay.svg");
+                text: Texts.get("clips.refresh");
+                clicked => { ClipsState.refresh(); }
+            }
+        }
+    }
+}
+
+/// The menus of clips and games, and what they ask, in front of every page.
+export component ClipMenus inherits Rectangle {
+    one := Linger { wanted: OpenMenu.kind == MenuKind.clip && ClipMenuState.count == 1; }
+    several := Linger { wanted: OpenMenu.kind == MenuKind.clip && ClipMenuState.count > 1; }
+    folders := Linger { wanted: OpenMenu.kind == MenuKind.folders; }
+    game := Linger { wanted: OpenMenu.kind == MenuKind.game; }
+    page := Linger { wanted: OpenMenu.kind == MenuKind.clips-page; }
+    if one.present: ClipMenu { closing: !one.wanted; }
+    if several.present: SelectedClipsMenu { closing: !several.wanted; }
+    if folders.present: FoldersMenu { closing: !folders.wanted; }
+    if game.present: GameMenu { closing: !game.wanted; }
+    if page.present: ClipsPageMenu { closing: !page.wanted; }
+    sort := Linger { wanted: OpenMenu.kind == MenuKind.sort; }
+    if sort.present: SortMenu { closing: !sort.wanted; }
+
+    rename := Linger { wanted: ClipMenuState.question == ClipQuestion.rename; }
+    new-folder := Linger { wanted: ClipMenuState.question == ClipQuestion.new-folder; }
+    delete := Linger { wanted: ClipMenuState.question == ClipQuestion.delete; }
+    remove-draft := Linger { wanted: ClipMenuState.question == ClipQuestion.remove-draft; }
+    if rename.present: RenameDialog { closing: !rename.wanted; }
+    if new-folder.present: NewFolderDialog { closing: !new-folder.wanted; }
+    if delete.present: ClipConfirmation {
+        closing: !delete.wanted;
+        title: Texts.get("clips.delete_confirm");
+        explanation: ClipMenuState.count > 1 ? ClipMenuState.details : ClipMenuState.title + " · " + ClipMenuState.details;
+        answer: Texts.get("clips.delete_yes");
+        confirmed => { ClipMenuState.delete(); }
+    }
+    delete-originals := Linger { wanted: ClipMenuState.question == ClipQuestion.delete-originals; }
+    if delete-originals.present: ClipConfirmation {
+        closing: !delete-originals.wanted;
+        title: Texts.get("clips.delete_originals_confirm");
+        explanation: (ClipMenuState.count > 1 ? ClipMenuState.details : ClipMenuState.title + " · " + ClipMenuState.details)
+            + "\n" + Texts.get("clips.delete_originals_hint");
+        answer: Texts.get("clips.delete_yes");
+        confirmed => { ClipMenuState.delete(); }
+    }
+    if remove-draft.present: ClipConfirmation {
+        closing: !remove-draft.wanted;
+        title: Texts.get("clips.remove_draft_confirm");
+        explanation: Texts.get("clips.remove_draft_hint");
+        answer: Texts.get("clips.remove_draft");
+        confirmed => { ClipMenuState.remove-draft(); }
+    }
+}

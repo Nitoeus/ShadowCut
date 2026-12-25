@@ -1,0 +1,32 @@
+import { Theme } from "../theme.slint";
+
+/// The preview of a clip. An icon stands in for it, and shows what a click does.
+export component ClipPicture inherits Rectangle {
+    in property <image> source;
+    in property <image> icon;
+    in property <bool> highlighted;
+
+    border-radius: Theme.radius;
+    background: Theme.control;
+    clip: true;
+
+    Image {
+        width: 100%;
+        height: 100%;
+        source: root.source;
+        image-fit: cover;
+    }
+    if root.highlighted || root.source.width == 0: Rectangle {
+        width: 36px;
+        height: 36px;
+        border-radius: 18px;
+        background: #000000a0;
+        Image {
+            source: root.icon;
+            colorize: white;
+            width: 18px;
+            height: 18px;
+        }
+    }
+    @children
+}
