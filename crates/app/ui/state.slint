@@ -158,6 +158,8 @@ export struct GameView {
     icon: image,
     /// Stays in front of the others.
     pinned: bool,
+    /// Marked, to do something with several folders.
+    selected: bool,
 }
 
 export global ClipsState {
@@ -174,6 +176,14 @@ export global ClipsState {
     in property <int> selected-count;
     /// Such as `3 clips selected`.
     in property <string> selected-text;
+    in property <int> selected-folders;
+    /// Such as 3 folders selected.
+    in property <string> selected-folders-text;
+    /// Counts how often the lists were made anew.
+    in property <int> listed;
+    /// More than 0 while a clip or folder has the keyboard. One that is replaced
+    /// cannot tell, so afterwards this shows that the keys are lost.
+    in-out property <int> key-holders;
 
     /// The key of the open folder, or empty for all clips.
     in-out property <string> game;
@@ -209,8 +219,15 @@ export global ClipsState {
     callback toggle-favourite(id: int);
     /// Selects a clip, or lets it go again.
     callback select(id: int);
+    /// Selects everything from the last selected clip to this one.
+    callback select-to(id: int);
     callback select-all();
     callback select-none();
+    /// The same for folders. Clips and folders are never selected together.
+    callback select-folder(key: string);
+    callback select-folders-to(key: string);
+    callback select-all-folders();
+    callback select-no-folders();
 }
 
 /// A short message at the bottom of the window.

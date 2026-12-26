@@ -3,7 +3,7 @@ import { MenuKind, OpenMenu } from "components/menu.slint";
 export enum ClipAction { edit, play, show-in-folder, copy, use-as-cover, toggle-favourite }
 
 /// What must be answered before a clip changes.
-export enum ClipQuestion { none, rename, delete, delete-originals, remove-draft, new-folder }
+export enum ClipQuestion { none, rename, delete, delete-originals, remove-draft, new-folder, delete-folders }
 
 /// The clips or the game whose menu was opened last.
 export global ClipMenuState {
@@ -23,7 +23,7 @@ export global ClipMenuState {
     in property <bool> moves;
     in-out property <ClipQuestion> question: ClipQuestion.none;
 
-    property <int> chosen-clip: -1;
+    out property <int> chosen-clip: -1;
     /// The clip whose menu or question is open, or -1. Afterwards it gets the
     /// keyboard focus back.
     out property <int> asked-clip: OpenMenu.kind == MenuKind.clip || OpenMenu.kind == MenuKind.folders || self.question != ClipQuestion.none ? self.chosen-clip : -1;
@@ -33,8 +33,10 @@ export global ClipMenuState {
     in property <string> game;
     in property <bool> has-own-cover;
     in property <bool> is-pinned;
-    /// Nothing is lost with this folder.
-    in property <bool> is-empty;
+    /// What would be deleted: how many folders, their name or number, and what is
+    /// in them.
+    in property <int> folder-count;
+    in property <string> folder-details;
     /// A new folder also gets the chosen clips.
     out property <bool> moves-to-new;
 
@@ -53,7 +55,9 @@ export global ClipMenuState {
     callback move-to(key: string);
     /// Keeps the chosen game in front, or lets it go again.
     callback pin();
-    callback delete-folder();
+    /// All marked folders if this is one of them or empty.
+    callback choose-folders(key: string);
+    callback delete-folders();
 
     function choose-clip(id: int) {
         self.chosen-clip = id;
@@ -92,6 +96,20 @@ export global ClipMenuState {
     public function ask-delete(id: int) {
         self.choose-clip(id);
         self.question = ClipQuestion.delete;
+    }
+
+    public function ask-delete-marked() {
+        self.use-selected();
+        self.question = ClipQuestion.delete;
+    }
+
+    /// An empty key stands for all marked folders.
+    public function ask-delete-folders(key: string) {
+        self.chosen-clip = -1;
+        self.choose-folders(key);
+        if (self.folder-count > 0) {
+            self.question = ClipQuestion.delete-folders;
+        }
     }
 
     public function ask-delete-originals() {

@@ -13,14 +13,19 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use super::file_marks::{self, FileMarks};
 use super::{close, has_open_clip, last_path, must_ask, put_down};
 use crate::app::{App, in_window, with_app};
-use crate::clip_files::ClipFile;
+use crate::clip_files::{ClipFile, ClipKind};
 use crate::clip_library::{Game, game_key};
 use crate::clip_moves::Move;
 use crate::clip_selection;
+use crate::clip_texts::summary;
 use crate::clips_page::{self, run};
 use crate::live_preview;
 use crate::ui::{EditorState, FileRow, FilesState};
 use crate::viewer;
+
+/// The numbers of the two lists.
+const UNCUT: i32 = 0;
+const CUTS: i32 = 1;
 
 /// The threads that read a clip need a moment to let go of it.
 const LONGEST_WAIT: Duration = Duration::from_secs(3);
@@ -51,6 +56,14 @@ pub fn connect(app: &App) {
     let state = app.ui.global::<FilesState>();
     state.set_rows(ModelRc::from(Rc::clone(&app.editor.files.rows)));
     state.on_toggle_folder(|key| with_app(|app| toggle_folder(app, &key)));
+    state.on_choose_tab(|tab| {
+        with_app(|app| {
+            app.ui.global::<FilesState>().set_tab(tab);
+            // Nothing happens to clips that are no longer visible.
+            clip_selection::select_none(app);
+            show(app);
+        });
+    });
     state.on_open_clip(|id| {
         with_app(|app| {
             if let Some(file) = clips_page::file_at(app, id) {
@@ -111,25 +124,34 @@ pub fn show(app: &App) {
         .iter()
         .position(|clip| Some(&clip.path) == current.as_ref());
     let current_key = place.map(|place| game_key(&clips[place].game));
-    if is_new && let Some(key) = &current_key {
+    if is_new && let (Some(key), Some(place)) = (&current_key, place) {
         files.open_folder.replace(Some(key.clone()));
+        state.set_tab(tab_of(&clips[place]));
     }
+    let tab = state.get_tab();
 
     let open_folder = files.open_folder.borrow();
     let mut listed = Vec::new();
     let mut rows = Vec::new();
     let mut revealed = None;
     for game in games.iter() {
+        let in_tab = in_tab(&clips, &game.clips, tab);
+        // Clips can be moved to an empty folder, but it has no cuts.
+        if in_tab.is_empty() && (tab == CUTS || !game.clips.is_empty()) {
+            continue;
+        }
         let is_open = open_folder.as_ref() == Some(&game.key);
+        let size = in_tab.iter().map(|&index| clips[index].size).sum();
         rows.push(FileRow {
             is_open,
             is_current: current_key.as_ref() == Some(&game.key),
+            details: summary(in_tab.len(), size, &texts).into(),
             ..app.clips.folder_row(game, &texts)
         });
         if !is_open {
             continue;
         }
-        listed = app.clips.sorted(game, &texts);
+        listed = in_tab_sorted(app, game, tab);
         for &index in &listed {
             let is_current = place == Some(index);
             if is_current {
@@ -144,7 +166,7 @@ pub fn show(app: &App) {
     files.rows.set_vec(rows);
     file_marks::show(app);
 
-    let siblings = siblings(app, &games, current_key.as_deref());
+    let siblings = place.map_or_else(Vec::new, |place| siblings(app, &games, &clips[place]));
     let index = siblings.iter().position(|&index| Some(index) == place);
     state.set_current(place.map_or(-1, |place| place as i32));
     state.set_has_previous(index.is_some_and(|index| index > 0));
@@ -185,14 +207,46 @@ fn update_row(app: &App, is_meant: impl Fn(&FileRow) -> bool, loaded: impl Fn() 
             selected: row.selected,
             ..loaded()
         };
+        // Only counts the clips of the open list.
+        let new = if row.is_folder {
+            FileRow {
+                details: row.details,
+                ..new
+            }
+        } else {
+            new
+        };
         rows.set_row_data(place, new);
     }
 }
 
-/// The clips of a folder in the order of the list.
-fn siblings(app: &App, games: &[Game], key: Option<&str>) -> Vec<usize> {
-    let game = games.iter().find(|game| Some(game.key.as_str()) == key);
-    game.map_or_else(Vec::new, |game| app.clips.sorted(game, &app.texts()))
+/// The list that a clip is in.
+fn tab_of(file: &ClipFile) -> i32 {
+    if file.kind == ClipKind::Edited {
+        CUTS
+    } else {
+        UNCUT
+    }
+}
+
+/// Those of the clips that belong to a list.
+fn in_tab(files: &[ClipFile], clips: &[usize], tab: i32) -> Vec<usize> {
+    let clips = clips.iter().copied();
+    clips
+        .filter(|&index| tab_of(&files[index]) == tab)
+        .collect()
+}
+
+fn in_tab_sorted(app: &App, game: &Game, tab: i32) -> Vec<usize> {
+    let sorted = app.clips.sorted(game, &app.texts());
+    in_tab(&app.clips.files(), &sorted, tab)
+}
+
+/// The clips next to this one in the order of the list, and itself.
+fn siblings(app: &App, games: &[Game], file: &ClipFile) -> Vec<usize> {
+    let key = game_key(&file.game);
+    let game = games.iter().find(|game| game.key == key);
+    game.map_or_else(Vec::new, |game| in_tab_sorted(app, game, tab_of(file)))
 }
 
 /// The clips of the same folder before and after the open one, the nearest
@@ -206,7 +260,7 @@ fn neighbors(app: &App) -> (Vec<ClipFile>, Vec<ClipFile>) {
     let Some(place) = clips.iter().position(|clip| clip.path == current) else {
         return Default::default();
     };
-    let siblings = siblings(app, &games, Some(&game_key(&clips[place].game)));
+    let siblings = siblings(app, &games, &clips[place]);
     let index = siblings.iter().position(|&index| index == place);
     let (before, after) = siblings.split_at(index.unwrap_or(0));
     let file = |&index: &usize| clips[index].clone();
@@ -333,6 +387,27 @@ mod tests {
             to: "c".into(),
         }];
         assert_eq!(follow(paths, &moves), ["c", "b"].map(PathBuf::from));
+    }
+
+    #[test]
+    fn cuts_have_a_list_of_their_own() {
+        let file = |kind| ClipFile {
+            path: "a.mp4".into(),
+            kind,
+            game: String::new(),
+            title: String::new(),
+            modified: std::time::SystemTime::UNIX_EPOCH,
+            size: 1,
+        };
+        let files = [
+            ClipKind::Replay,
+            ClipKind::Edited,
+            ClipKind::Unknown,
+            ClipKind::Recording,
+        ]
+        .map(file);
+        assert_eq!(in_tab(&files, &[3, 2, 1, 0], UNCUT), [3, 2, 0]);
+        assert_eq!(in_tab(&files, &[3, 2, 1, 0], CUTS), [1]);
     }
 
     #[test]

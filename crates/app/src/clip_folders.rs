@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use shadowcut_platform::clean_name;
 use slint::ComponentHandle;
 
@@ -35,7 +35,6 @@ pub fn connect(app: &App) {
             });
         });
     });
-    menu.on_delete_folder(|| with_app(delete_empty));
 }
 
 /// Opens the folder of a game, or the one with all games.
@@ -169,20 +168,4 @@ fn show_moves(
             None => tell(app, moves),
         }
     });
-}
-
-/// Puts a folder without anything in it into the recycle bin.
-fn delete_empty(app: &App) {
-    let key = app.ui.global::<ClipMenuState>().get_game();
-    if let Some(folder) = clips_page::with_game(app, &key, |game, _| game.folder.clone()) {
-        run(folder, |folder| {
-            // Something may have arrived since the menu was opened.
-            if !clip_files::is_empty(folder) {
-                bail!("{} is not empty", folder.display());
-            }
-            shell::recycle(folder)?;
-            in_window(clips_page::refresh);
-            Ok(())
-        });
-    }
 }

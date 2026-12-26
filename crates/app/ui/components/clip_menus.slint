@@ -182,11 +182,18 @@ component GameMenu inherits MenuLayer {
                 text: Texts.get("clips.reset_cover");
                 clicked => { ClipMenuState.reset-cover(); }
             }
-            if ClipMenuState.is-empty: MenuSpace { }
-            if ClipMenuState.is-empty: MenuItem {
+            MenuItem {
+                icon: @image-url("../icons/check.svg");
+                text: Texts.get("clips.select");
+                keys: "Ctrl + Space";
+                clicked => { ClipsState.select-folder(ClipMenuState.game); }
+            }
+            MenuSpace { }
+            MenuItem {
                 icon: @image-url("../icons/delete.svg");
-                text: Texts.get("clips.delete_folder");
-                clicked => { ClipMenuState.delete-folder(); }
+                text: ClipsState.selected-folders > 1 ? Texts.get("clips.delete_folders") : Texts.get("clips.delete_folder");
+                keys: "Delete";
+                clicked => { ClipMenuState.ask-delete-folders(ClipMenuState.game); }
             }
         }
     }
@@ -258,6 +265,14 @@ export component ClipMenus inherits Rectangle {
             + "\n" + Texts.get("clips.delete_originals_hint");
         answer: Texts.get("clips.delete_yes");
         confirmed => { ClipMenuState.delete(); }
+    }
+    delete-folders := Linger { wanted: ClipMenuState.question == ClipQuestion.delete-folders; }
+    if delete-folders.present: ClipConfirmation {
+        closing: !delete-folders.wanted;
+        title: ClipMenuState.folder-count > 1 ? Texts.get("clips.delete_folders_confirm") : Texts.get("clips.delete_folder_confirm");
+        explanation: ClipMenuState.folder-details + "\n" + Texts.get("clips.delete_folders_hint");
+        answer: Texts.get("clips.delete");
+        confirmed => { ClipMenuState.delete-folders(); }
     }
     if remove-draft.present: ClipConfirmation {
         closing: !remove-draft.wanted;

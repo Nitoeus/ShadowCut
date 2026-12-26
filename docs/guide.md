@@ -44,14 +44,16 @@ The menu leads to three pages:
     "Undo" brings it back. No other file is ever overwritten.
   - Drag a clip out of the window, such as to Explorer or a chat, to give away a
     copy.
-  - Ctrl + click or the check mark selects several clips, Ctrl + A all of them, and
-    Escape none. They then move, copy and delete together.
+  - Ctrl + click or the check mark selects several clips, Shift + click everything up to
+    one, Ctrl + A all of them, and Escape none. They then move, copy and delete together.
+  - Folders are selected in the same way. Delete moves their clips to the recycle bin after
+    a question. A folder that also has other files in it stays.
   - Right-click a clip, or click its three dots, to move it to a folder, copy its
     file, rename it, use its picture for the game, or delete its draft. For the clip
     that was clicked last, F2 renames, Ctrl + C copies and Delete asks before
     deleting.
-  - Right-click a folder to pin it to the front, choose its picture, or delete it if
-    it is empty. Steam's own pictures are used if the game is installed there, and
+  - Right-click a folder to pin it to the front, choose its picture, select it or delete
+    it. Steam's own pictures are used if the game is installed there, and
     the icon of the game or app if its shortcut is found or it was seen running.
 - **Settings:** a list on the left with video, sound, instant replay, hotkeys and
   everything else. Below "General", the live previews and the colors of the games can be
@@ -66,7 +68,7 @@ game in full screen goes to `Desktop`.
 
 Settings are in `%APPDATA%\ShadowCut\settings.json`, chosen pictures next to them
 in `covers`, the pinned folders in `pinned-folders.json`, the
-favourites in `favourites.json`, the look in `look.json` and where the icons of games are in `programs.json`. Unfinished edits are in `drafts`.
+favourites in `favourites.json`, the look in `look.json`, the place of the window in `window.json` and where the icons of games are in `programs.json`. Unfinished edits are in `drafts`.
 
 ## Pictures of games
 
@@ -128,14 +130,16 @@ choices are remembered.
 The scissors on a clip open the editor. The folders are on the left, with
 the open clip marked. Click a clip there to open it, or drag it sideways to another folder
 or to the timeline, which adds it to the end. The buttons next to "Play" lead to the
-previous and the next clip of the folder, and "Delete clip" moves the open one to the
+previous and the next clip of the same list, and "Delete clip" moves the open one to the
 recycle bin after a question. Every piece has its number, name and length above its
 picture, in another color than its neighbors.
+
+Above the list, "Clips" shows recordings and replays, and "Cut" what was cut from them.
 
 Hold a clip in the list and pull up or down to select all clips on the way; the list scrolls
 along at its edges. Ctrl + click adds a single one, Shift + click everything up to it, and
 Escape lets go of them. Buttons below the list then move, copy or delete them, and dragging
-one of them carries all.
+one of them carries all. Delete does the same as the button while clips are marked.
 
 Move the video right in the preview: the wheel brings it closer to where the mouse is,
 dragging moves it, and a double click shows all of it again. This changes the whole

@@ -11,6 +11,7 @@ use crate::shell;
 use crate::single_instance;
 use crate::ui::{MenuKind, OpenMenu, TitleBar, WindowAction};
 use crate::window_frame::{self, Command};
+use crate::window_place::{self, Place};
 
 /// What a place in the window means to Windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,11 +62,12 @@ pub fn connect(app: &App) {
 
 /// Joins the title bar of Windows and the one of the page. If Windows refuses,
 /// both stay below each other.
-pub fn join(app: &App) {
+pub fn join(app: &App, place: Place) {
     if let Some(window) = single_instance::window() {
         window_frame::remove_border(window);
         let is_joined = window_frame::take_over_title_bar(window);
         app.ui.global::<TitleBar>().set_joined(is_joined);
+        window_place::apply(window, place);
         shell::accept_files(window, |files| {
             in_window(move |app| editor::files_dropped(app, files));
         });

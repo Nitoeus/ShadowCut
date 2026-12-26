@@ -32,6 +32,26 @@ export component Linger inherits Rectangle {
     animate rest { duration: Theme.quick; }
 }
 
+/// Goes from 0 to 1 again whenever a part shows something else.
+export component Renewal inherits Rectangle {
+    out property <float> progress: root.starts ? 0 : 1;
+    property <bool> starts;
+
+    public function start() {
+        root.starts = true;
+    }
+
+    visible: false;
+    width: 0px;
+    height: 0px;
+    animate progress { duration: root.starts ? 0ms : Theme.calm; easing: ease-out-quart; }
+    Timer {
+        interval: 16ms;
+        running: root.starts;
+        triggered => { root.starts = false; }
+    }
+}
+
 /// Which page was open last, so the next one comes from the right side.
 global PageOrder {
     in-out property <int> last;

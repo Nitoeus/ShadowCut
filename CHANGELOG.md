@@ -1,5 +1,25 @@
 # Changelog · Sürüm geçmişi
 
+## ShadowCut 1.1.0
+
+### English
+
+- **Window:** opens with most of the screen the first time, and then remembers its size and place
+- **Folders:** select several with the check mark, Ctrl or Shift, and delete them together with their clips
+- **Clips:** Shift + click selects a range, and a button selects all of them
+- **Delete key:** works everywhere on the clips page while something is selected, and in the list next to the editor; Enter answers its question
+- **Editor:** recordings and what was cut from them have separate lists
+- **Smoother:** the graphics card draws the window, and selections, folders and panels fade softly
+
+### Türkçe
+
+- **Pencere:** ilk açılışta ekranın büyük bölümünü kaplar, sonra boyutunu ve yerini hatırlar
+- **Klasörler:** onay işareti, Ctrl veya Shift ile birden çok klasör seçilir ve klipleriyle birlikte silinir
+- **Klipler:** Shift + tık bir aralığı, yeni düğme hepsini seçer
+- **Delete tuşu:** bir şey seçiliyken klip sayfasının her yerinde ve düzenleyicinin yanındaki listede çalışır; Enter sorusunu onaylar
+- **Düzenleyici:** kayıtlar ve onlardan kesilenler ayrı listelerde
+- **Daha akıcı:** pencereyi ekran kartı çizer; seçimler, klasörler ve paneller yumuşakça geçiş yapar
+
 ## ShadowCut 1.0.0
 
 ### English

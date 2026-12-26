@@ -50,6 +50,7 @@ export component MainWindow inherits Window {
         LivePreview.stop();
         // Marked clips would no longer be visible.
         ClipsState.select-none();
+        ClipsState.select-no-folders();
         Theme.follows-game = root.page == Page.clips || root.page == Page.viewer;
     }
     property <bool> is-full-screen: ViewerState.is-full-screen;

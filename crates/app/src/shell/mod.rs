@@ -22,4 +22,4 @@ pub use launch::{open_folder, open_page, show_in_folder};
 pub use local_time::{Day, day, local_date, local_hour, local_moment, local_time};
 pub use media_info::{clear_icon, duration, icon, picture};
 pub use move_file::move_file;
-pub use recycle::recycle;
+pub use recycle::{recycle, recycle_all};

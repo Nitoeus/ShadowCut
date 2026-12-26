@@ -1,0 +1,42 @@
+import { Theme } from "../theme.slint";
+
+/// Marks a clip or a folder with one click. Always there, so it can fade.
+export component SelectSign inherits Rectangle {
+    in property <bool> selected;
+    in property <bool> shown;
+    in property <string> label;
+    out property <bool> has-hover: touch.has-hover;
+    /// Marks everything up to here.
+    out property <bool> with-shift;
+    callback clicked();
+
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: root.selected ? Theme.accent : touch.has-hover ? Theme.badge.with-alpha(1) : Theme.badge;
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity, background { duration: Theme.quick; easing: ease-out; }
+
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    Image {
+        source: @image-url("../icons/check.svg");
+        colorize: root.selected ? Theme.on-accent : Theme.on-badge;
+        width: 18px;
+        height: 18px;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.with-shift = event.modifiers.shift;
+            }
+        }
+    }
+}

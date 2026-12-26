@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { AppState, Page } from "../state.slint";
+import { AppState, ClipsState, Page } from "../state.slint";
 import { ExportOptions } from "../components/export_options.slint";
 import { AddClipState, EditorState, ExportState, Leaving } from "../editor_state.slint";
 import { EditorHeader } from "../components/editor_header.slint";
@@ -130,6 +130,10 @@ export component EditorPage inherits Rectangle {
 
     init => { keys.focus(); }
     changed typing-ended => { keys.focus(); }
+    // The panel may have had the keys.
+    property <bool> shows-files: FilesState.visible;
+    changed shows-files => { keys.focus(); }
+    changed has-properties => { keys.focus(); }
     // Whatever had the focus is gone with the dialog, and with it all keys.
     changed has-dialog => {
         if (!root.has-dialog) {
@@ -182,6 +186,9 @@ export component EditorPage inherits Rectangle {
                 if (FilesState.current >= 0) {
                     ClipMenuState.ask-delete(FilesState.current);
                 }
+            } else if (event.text == Key.Delete && ClipsState.selected-count > 0) {
+                // Clips that are marked in the list.
+                ClipMenuState.ask-delete-marked();
             } else if (event.text == Key.Delete || event.text == Key.Backspace) {
                 EditorState.delete-selection();
             } else if (event.text == Key.Escape) {

@@ -6,6 +6,7 @@ import { ClipMenuState } from "../clip_menu_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
 import { ClipScreen } from "clip_screen.slint";
 import { Badge, KindBadge } from "kind_badge.slint";
+import { SelectSign } from "select_sign.slint";
 import { StarSign } from "star_sign.slint";
 
 /// Shows that a click on the picture plays the clip.
@@ -40,35 +41,6 @@ component PlaySign inherits Rectangle {
     }
 }
 
-/// Selects the clip with one click.
-component SelectSign inherits Rectangle {
-    in property <bool> selected;
-    in property <string> label;
-    callback clicked();
-
-    width: 26px;
-    height: 26px;
-    border-radius: 13px;
-    background: root.selected ? Theme.accent : touch.has-hover ? Theme.badge.with-alpha(1) : Theme.badge;
-
-    accessible-role: checkbox;
-    accessible-label: root.label;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.clicked(); }
-
-    Image {
-        source: @image-url("../icons/check.svg");
-        colorize: root.selected ? Theme.on-accent : Theme.on-badge;
-        width: 18px;
-        height: 18px;
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.clicked(); }
-    }
-}
-
 /// The measures of clip cards, for pages that place them.
 export global ClipCards {
     /// Around the picture and the text. Only visible below the mouse.
@@ -90,6 +62,7 @@ export component ClipCard inherits Rectangle {
     /// The mouse took the card since its button went down.
     property <bool> was-dragged;
     property <bool> with-control;
+    property <bool> with-shift;
     property <bool> is-dragged: ClipDrag.active && (ClipDrag.clip == root.file.id || root.file.selected);
     property <bool> is-selecting: root.selectable && ClipsState.selected-count > 0;
 
@@ -104,6 +77,7 @@ export component ClipCard inherits Rectangle {
     function press(event: PointerEvent) {
         root.was-dragged = false;
         root.with-control = event.modifiers.control;
+        root.with-shift = event.modifiers.shift;
     }
 
     /// `x` and `y` are in the window, the others since the button went down.
@@ -130,7 +104,18 @@ export component ClipCard inherits Rectangle {
 
     function select() {
         focus.focus();
-        ClipsState.select(root.file.id);
+        if (root.with-shift) {
+            ClipsState.select-to(root.file.id);
+        } else {
+            ClipsState.select(root.file.id);
+        }
+    }
+
+    property <bool> has-keys: focus.has-focus;
+    changed has-keys => { ClipsState.key-holders += root.has-keys ? 1 : -1; }
+
+    pure function selects() -> bool {
+        return root.is-selecting || (root.selectable && (root.with-control || root.with-shift));
     }
 
     function open-menu(x: length, y: length) {
@@ -171,6 +156,10 @@ export component ClipCard inherits Rectangle {
                 ClipsState.select(root.file.id);
                 return accept;
             }
+            // The page knows what the keys mean for the others that are selected.
+            if (root.is-selecting && !root.file.selected && event.text == Key.Delete) {
+                return reject;
+            }
             if (event.text == Key.Return || event.text == " ") {
                 ClipsState.play(root.file.id);
                 return accept;
@@ -183,7 +172,7 @@ export component ClipCard inherits Rectangle {
                 root.drag(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
             }
             clicked => {
-                if (!root.was-dragged && (root.is-selecting || (root.selectable && root.with-control))) {
+                if (!root.was-dragged && root.selects()) {
                     root.select();
                 }
             }
@@ -231,7 +220,12 @@ export component ClipCard inherits Rectangle {
                         icon: @image-url("../icons/check.svg");
                         text: Texts.get("clips.was_cut");
                     }
-                    if root.is-active && !root.is-selecting && !screen.is-live: PlaySign { lit: picture.has-hover; }
+                    PlaySign {
+                        lit: picture.has-hover;
+                        opacity: root.is-active && !root.is-selecting && !screen.is-live ? 1 : 0;
+                        visible: self.opacity > 0;
+                        animate opacity { duration: Theme.quick; easing: ease-out; }
+                    }
                     picture := TouchArea {
                         mouse-cursor: pointer;
                         moved => {
@@ -241,7 +235,7 @@ export component ClipCard inherits Rectangle {
                             if (root.was-dragged) {
                                 return;
                             }
-                            if (root.is-selecting || (root.selectable && root.with-control)) {
+                            if (root.selects()) {
                                 root.select();
                             } else {
                                 ClipsState.play(root.file.id);
@@ -258,12 +252,16 @@ export component ClipCard inherits Rectangle {
                             }
                         }
                     }
-                    if root.selectable && (root.is-active || root.is-selecting): SelectSign {
+                    if root.selectable: SelectSign {
                         x: parent.width - self.width - 6px;
                         y: 6px;
+                        shown: root.is-active || root.is-selecting;
                         selected: root.file.selected;
                         label: Texts.get("clips.select") + ": " + root.file.title;
-                        clicked => { root.select(); }
+                        clicked => {
+                            root.with-shift = self.with-shift;
+                            root.select();
+                        }
                     }
                     if root.file.favourite || (root.is-active && !root.is-selecting): StarSign {
                         x: 6px;
@@ -305,6 +303,7 @@ export component ClipCard inherits Rectangle {
                     Rectangle {
                         width: root.is-active ? actions.preferred-width : 0px;
                         opacity: root.is-active ? 1 : 0;
+                        animate opacity { duration: Theme.quick; }
                         actions := HorizontalLayout {
                             x: 0;
                             width: self.preferred-width;

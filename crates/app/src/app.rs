@@ -18,6 +18,7 @@ use crate::clip_selection;
 use crate::clips_page::{self, ClipsPage};
 use crate::editor::{self, EditorPage};
 use crate::export_choices;
+use crate::folder_selection;
 use crate::live_preview::{self, LivePreviews};
 use crate::look;
 use crate::preview_sound::{self, PreviewSoundStore};
@@ -28,6 +29,7 @@ use crate::toast::Toasts;
 use crate::ui::{AppState, Connection, MainWindow, Page, Texts as UiTexts};
 use crate::update::{self, Update};
 use crate::viewer::{self, Viewer};
+use crate::window_place;
 
 const STATUS_INTERVAL: Duration = Duration::from_millis(400);
 
@@ -100,6 +102,7 @@ pub fn run() -> Result<()> {
     clip_menu::connect(&app);
     clip_folders::connect(&app);
     clip_selection::connect(&app);
+    folder_selection::connect(&app);
     clip_drag::connect(&app);
     editor::connect(&app);
     viewer::connect(&app);
@@ -111,9 +114,10 @@ pub fn run() -> Result<()> {
     app.toasts.connect(&app.ui);
     settings_page::show(&app);
     watch_service();
+    let place = window_place::prepare(app.ui.window());
     // The window exists as soon as the event loop runs.
-    in_window(|app| {
-        title_bar::join(app);
+    in_window(move |app| {
+        title_bar::join(app, place);
         clips_page::refresh(app);
     });
     app.ui.run()?;

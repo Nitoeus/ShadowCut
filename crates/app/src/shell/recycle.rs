@@ -26,6 +26,16 @@ pub fn recycle(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Does the same with several files. One that cannot go does not hold up the
+/// others. Returns the first problem.
+pub fn recycle_all(paths: &[impl AsRef<Path>]) -> Result<()> {
+    let mut first = Ok(());
+    for path in paths {
+        first = first.and(recycle(path.as_ref()));
+    }
+    first
+}
+
 #[cfg(test)]
 mod tests {
     use shadowcut_platform::ComGuard;

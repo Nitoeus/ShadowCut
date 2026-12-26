@@ -23,6 +23,7 @@ mod editor;
 mod export_choices;
 mod export_job;
 mod favourites;
+mod folder_selection;
 mod icon_color;
 mod live_preview;
 mod look;
@@ -40,6 +41,7 @@ mod toast;
 mod update;
 mod viewer;
 mod window_frame;
+mod window_place;
 
 use anyhow::Result;
 

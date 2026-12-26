@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use slint::{ComponentHandle, SharedString};
 
 use crate::app::{App, in_window, with_app};
-use crate::clip_files::{self, ClipFile};
+use crate::clip_files::ClipFile;
 use crate::clip_library::game_key;
 use crate::clip_moves::Move;
 use crate::clip_selection;
@@ -38,7 +38,7 @@ pub fn connect(app: &App) {
         with_app(|app| {
             let paths = chosen_paths(app);
             editor::change_files(app, paths.clone(), move || {
-                let deleted = paths.iter().try_for_each(|path| shell::recycle(path));
+                let deleted = shell::recycle_all(&paths);
                 // Some may be gone even if there was a problem.
                 in_window(clips_page::refresh);
                 (Vec::new(), deleted)
@@ -109,12 +109,8 @@ fn choose_game(app: &App, key: &SharedString) {
     let state = app.ui.global::<ClipMenuState>();
     state.set_game(key.clone());
     state.set_has_own_cover(covers::chosen(key).is_some());
-    let folder = clips_page::with_game(app, key, |game, _| {
-        (game.is_pinned, clip_files::is_empty(&game.folder))
-    });
-    let (is_pinned, is_empty) = folder.unwrap_or_default();
-    state.set_is_pinned(is_pinned);
-    state.set_is_empty(is_empty);
+    let is_pinned = clips_page::with_game(app, key, |game, _| game.is_pinned);
+    state.set_is_pinned(is_pinned.unwrap_or_default());
 }
 
 fn run_action(app: &App, action: ClipAction) {

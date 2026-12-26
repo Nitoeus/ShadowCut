@@ -25,6 +25,9 @@ export struct FileRow {
 export global FilesState {
     in-out property <bool> visible: true;
     in property <[FileRow]> rows;
+    /// 0 shows recordings and replays, 1 what was cut from them.
+    in-out property <int> tab;
+    callback choose-tab(tab: int);
     /// Equal for all rows, so the place of the mouse tells the row.
     out property <length> row-height: 50px + (root.picture-width - 60px) * 9 / 16;
     /// The pictures of clips grow with the panel.

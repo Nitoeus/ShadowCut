@@ -3,20 +3,22 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipsState } from "../state.slint";
 import { LivePreview } from "../look_state.slint";
-import { ClipMenuState } from "../clip_menu_state.slint";
 import { AppButton, ButtonKind } from "../components/button.slint";
 import { ClipCard, ClipCards } from "../components/clip_card.slint";
 import { FolderRow } from "../components/folder_row.slint";
+import { ClipAction, ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
 import { MenuKind, OpenMenu } from "../components/menu.slint";
 import { OriginalsBar } from "../components/originals_bar.slint";
 import { SearchField } from "../components/search_field.slint";
 import { Segments } from "../components/segments.slint";
-import { SelectionBar } from "../components/selection_bar.slint";
+import { FolderSelectionBar, SelectionBar } from "../components/selection_bar.slint";
 import { SortButton } from "../components/sort_choice.slint";
+import { Renewal } from "../components/transition.slint";
 
 /// Clips next to each other, below their days.
 component ClipGrid inherits ListView {
     in property <length> side;
+    callback moved-on();
 
     property <length> gap: Theme.space-xs;
     /// The pictures line up with the rest of the page, not the space around them.
@@ -30,7 +32,10 @@ component ClipGrid inherits ListView {
     // Another folder starts with its newest clip.
     changed folder => { root.content-y = 0px; }
     // The card may be gone without telling.
-    changed content-y => { LivePreview.stop(); }
+    changed content-y => {
+        LivePreview.stop();
+        root.moved-on();
+    }
 
     for line in ClipsState.lines: Rectangle {
         property <length> heading-height: line.heading == "" ? 0px : 28px;
@@ -85,6 +90,15 @@ component Tools inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         AppButton {
+            enabled: ClipsState.lines.length > 0;
+            icon: @image-url("../icons/select-all.svg");
+            label: Texts.get("clips.select_all") + " (Ctrl + A)";
+            clicked => { ClipsState.select-all(); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        AppButton {
             icon: @image-url("../icons/folder.svg");
             text: Texts.get("clips.open_folder");
             clicked => { ClipsState.open-folder(ClipsState.game); }
@@ -118,65 +132,158 @@ component Filters inherits VerticalLayout {
 
 export component ClipsPage inherits Rectangle {
     property <length> side: max(Theme.space-xl, (root.width - Theme.wide-content) / 2);
-    property <bool> in-one-line: root.width - 2 * root.side >= 1010px;
+    property <bool> in-one-line: root.width - 2 * root.side >= 1052px;
     property <bool> is-empty: ClipsState.lines.length == 0;
 
-    // Below everything else, so it only gets what nothing else wanted.
-    TouchArea {
-        clicked => { ClipsState.select-none(); }
-        pointer-event(event) => {
-            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
-                OpenMenu.show(MenuKind.clips-page, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
-            }
+    property <bool> is-selecting: ClipsState.selected-count > 0 || ClipsState.selected-folders > 0;
+    property <bool> has-dialog: OpenMenu.kind != MenuKind.none || ClipMenuState.question != ClipQuestion.none;
+    property <int> listed: ClipsState.listed;
+    /// What the user wants to see. Something else fades in.
+    property <string> view: ClipsState.game + "/" + ClipsState.kind;
+
+    function take-keys() {
+        ClipsState.key-holders = 0;
+        keys.focus();
+    }
+
+    function let-go() {
+        ClipsState.select-none();
+        ClipsState.select-no-folders();
+    }
+
+    init => { root.take-keys(); }
+    changed view => { renewal.start(); }
+    // The clip or folder with the keyboard was replaced, and with it all keys
+    // are lost.
+    changed listed => {
+        if (!root.has-dialog && ClipsState.key-holders > 0) {
+            root.take-keys();
+        }
+    }
+    // A single clip gets the keys back itself.
+    changed has-dialog => {
+        if (!root.has-dialog && ClipMenuState.chosen-clip < 0 && ClipsState.key-holders <= 0) {
+            root.take-keys();
+        }
+    }
+    changed is-selecting => {
+        if (!root.is-selecting && ClipsState.key-holders <= 0) {
+            root.take-keys();
         }
     }
 
-    VerticalLayout {
-        padding-top: Theme.space-s;
-        spacing: Theme.space-m;
+    renewal := Renewal { }
+    // Keys reach this after a focused clip or folder did not want them.
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.is-selecting) {
+                root.let-go();
+                return accept;
+            }
+            if (event.modifiers.control && event.text == "a") {
+                if (ClipsState.selected-folders > 0) {
+                    ClipsState.select-all-folders();
+                } else {
+                    ClipsState.select-all();
+                }
+                return accept;
+            }
+            if (event.text == Key.Delete && ClipsState.selected-folders > 0) {
+                ClipMenuState.ask-delete-folders("");
+                return accept;
+            }
+            if (event.text == Key.Delete && ClipsState.selected-count > 0) {
+                ClipMenuState.ask-delete-marked();
+                return accept;
+            }
+            if (event.modifiers.control && event.text == "c" && ClipsState.selected-count > 0) {
+                ClipMenuState.use-selected();
+                ClipMenuState.run(ClipAction.copy);
+                return accept;
+            }
+            return reject;
+        }
+
+        // Below everything else, so it only gets what nothing else wanted.
+        TouchArea {
+            clicked => {
+                root.let-go();
+                keys.focus();
+            }
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                    OpenMenu.show(MenuKind.clips-page, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
+                }
+            }
+        }
 
         VerticalLayout {
-            padding-left: root.side;
-            padding-right: root.side;
-            FolderRow { }
-        }
-        // Equally high in both cases, so the clips below stay where they are.
-        Rectangle {
-            height: root.in-one-line ? Theme.control-height : 2 * Theme.control-height + Theme.space-s;
-            if ClipsState.selected-count == 0: Filters {
-                x: root.side;
-                width: parent.width - 2 * root.side;
-                in-one-line: root.in-one-line;
+            padding-top: Theme.space-s;
+            spacing: Theme.space-m;
+
+            VerticalLayout {
+                padding-left: root.side;
+                padding-right: root.side;
+                FolderRow { }
             }
-            if ClipsState.selected-count > 0: SelectionBar {
-                x: root.side;
-                width: parent.width - 2 * root.side;
-                compact: !root.in-one-line;
+            // Equally high in both cases, so the clips below stay where they are.
+            Rectangle {
+                height: root.in-one-line ? Theme.control-height : 2 * Theme.control-height + Theme.space-s;
+                if !root.is-selecting: Filters {
+                    x: root.side;
+                    width: parent.width - 2 * root.side;
+                    in-one-line: root.in-one-line;
+                }
+                if ClipsState.selected-folders > 0: FolderSelectionBar {
+                    x: root.side;
+                    width: parent.width - 2 * root.side;
+                    compact: !root.in-one-line;
+                }
+                if ClipsState.selected-count > 0: SelectionBar {
+                    x: root.side;
+                    width: parent.width - 2 * root.side;
+                    compact: !root.in-one-line;
+                }
             }
-        }
-        if ClipsState.kind == ClipsState.cuts && !root.is-empty: VerticalLayout {
-            padding-left: root.side;
-            padding-right: root.side;
-            OriginalsBar { }
-        }
-        if root.is-empty: VerticalLayout {
-            padding: Theme.space-xl;
-            vertical-stretch: 1;
-            Text {
-                text: ClipsState.is-folder-empty ? Texts.get("clips.empty_folder")
-                    : ClipsState.has-clips && ClipsState.kind == ClipsState.favourites && ClipsState.search == "" ? Texts.get("clips.no_favourites")
-                    : ClipsState.has-clips ? Texts.get("clips.nothing_found")
-                    : Texts.get("clips.empty");
-                color: Theme.text-muted;
-                font-size: Theme.font-body;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                wrap: word-wrap;
+            if ClipsState.kind == ClipsState.cuts && !root.is-empty: VerticalLayout {
+                padding-left: root.side;
+                padding-right: root.side;
+                OriginalsBar { }
             }
-        }
-        if !root.is-empty: ClipGrid {
-            vertical-stretch: 1;
-            side: root.side;
+            if root.is-empty: VerticalLayout {
+                padding: Theme.space-xl;
+                vertical-stretch: 1;
+                Text {
+                    text: ClipsState.is-folder-empty ? Texts.get("clips.empty_folder")
+                        : ClipsState.has-clips && ClipsState.kind == ClipsState.favourites && ClipsState.search == "" ? Texts.get("clips.no_favourites")
+                        : ClipsState.has-clips ? Texts.get("clips.nothing_found")
+                        : Texts.get("clips.empty");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+            if !root.is-empty: Rectangle {
+                vertical-stretch: 1;
+                ClipGrid {
+                    y: (1 - renewal.progress) * Theme.rise;
+                    width: 100%;
+                    height: 100%;
+                    side: root.side;
+                    // A card that is no longer visible cannot have the keys.
+                    moved-on => {
+                        if (root.is-selecting) {
+                            root.take-keys();
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: renewal.progress < 1;
+                    background: Theme.background.with-alpha(1 - renewal.progress);
+                }
+            }
         }
     }
 }

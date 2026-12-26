@@ -4,11 +4,17 @@ import { ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
 import { Dialog } from "dialog.slint";
 
-/// Closes the question with Escape.
+/// Closes the question with Escape. Enter is an answer where nothing else takes it.
 component QuestionKeys inherits FocusScope {
+    callback answered();
+
     key-pressed(event) => {
         if (event.text == Key.Escape) {
             ClipMenuState.question = ClipQuestion.none;
+            return accept;
+        }
+        if (event.text == Key.Return && !event.repeat) {
+            root.answered();
             return accept;
         }
         return reject;
@@ -113,9 +119,17 @@ export component ClipConfirmation inherits Dialog {
     in property <string> answer;
     callback confirmed();
 
+    function confirm() {
+        if (!root.closing) {
+            ClipMenuState.question = ClipQuestion.none;
+            root.confirmed();
+        }
+    }
+
     init => { keys.focus(); }
 
     keys := QuestionKeys {
+        answered => { root.confirm(); }
         VerticalLayout {
             spacing: Theme.space-m;
             Explanation { text: root.explanation; }
@@ -129,12 +143,7 @@ export component ClipConfirmation inherits Dialog {
                 AppButton {
                     kind: ButtonKind.danger;
                     text: root.answer;
-                    clicked => {
-                        if (!root.closing) {
-                            ClipMenuState.question = ClipQuestion.none;
-                            root.confirmed();
-                        }
-                    }
+                    clicked => { root.confirm(); }
                 }
             }
         }

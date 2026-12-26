@@ -5,14 +5,16 @@ export component ClipPicture inherits Rectangle {
     in property <image> source;
     in property <image> icon;
     in property <bool> highlighted;
+    /// How much closer the picture is.
+    in property <float> closeness: 1;
 
     border-radius: Theme.radius;
     background: Theme.control;
     clip: true;
 
     Image {
-        width: 100%;
-        height: 100%;
+        width: parent.width * root.closeness;
+        height: parent.height * root.closeness;
         source: root.source;
         image-fit: cover;
     }

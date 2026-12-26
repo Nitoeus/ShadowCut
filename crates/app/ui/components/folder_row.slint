@@ -3,6 +3,7 @@ import { Texts } from "../texts.slint";
 import { ClipsState } from "../state.slint";
 import { ClipDrag } from "../clip_drag_state.slint";
 import { ClipMenuState } from "../clip_menu_state.slint";
+import { SelectSign } from "select_sign.slint";
 
 /// A visual photo-cover game category card. Clips can be dropped directly onto it.
 component FolderTile inherits Rectangle {
@@ -22,12 +23,35 @@ component FolderTile inherits Rectangle {
     /// Only the icon has room.
     in property <bool> compact;
     callback menu-wanted(x: length, y: length, by-key: bool);
+    /// Can be marked, to do something with several folders.
+    in property <bool> selectable;
+    in property <bool> marked;
+    callback mark();
+    callback mark-to();
+    callback delete-wanted();
+
+    property <bool> is-marking: ClipsState.selected-folders > 0;
+    property <bool> with-control;
+    property <bool> with-shift;
+    property <bool> has-keys: focus.has-focus;
+    changed has-keys => { ClipsState.key-holders += root.has-keys ? 1 : -1; }
+
+    function press() {
+        if (root.selectable && root.with-shift) {
+            root.mark-to();
+        } else if (root.selectable && (root.with-control || root.is-marking)) {
+            root.mark();
+        } else {
+            ClipsState.select-no-folders();
+            root.clicked();
+        }
+    }
 
     /// Belongs to the game or app itself. Shown next to its name.
     in property <image> app-icon;
 
     property <bool> has-cover: root.cover.width > 0 && !root.compact;
-    property <bool> is-lit: touch.has-hover || root.is-asked;
+    property <bool> is-lit: touch.has-hover || sign.has-hover || root.is-asked;
 
     changed is-asked => {
         if (!root.is-asked) {
@@ -38,9 +62,9 @@ component FolderTile inherits Rectangle {
     width: ClipDrag.tile-width;
     height: ClipDrag.tile-height;
     border-radius: Theme.radius-large;
-    border-width: focus.has-focus || root.selected || root.is-target ? 2px : 0px;
+    border-width: focus.has-focus || root.selected || root.is-target || root.marked ? 2px : 0px;
     border-color: focus.has-focus ? Theme.focus : Theme.accent;
-    background: root.is-target ? Theme.accent-soft : root.is-lit ? Theme.control : Theme.surface;
+    background: root.is-target || root.marked ? Theme.accent-soft : root.is-lit ? Theme.control : Theme.surface;
     clip: true;
     animate background { duration: Theme.quick; }
     accessible-role: tab;
@@ -64,10 +88,12 @@ component FolderTile inherits Rectangle {
         background: @linear-gradient(180deg, #00000000 0%, #00000030 40%, #000000e0 100%);
         animate opacity { duration: Theme.quick; }
     }
-    if root.is-target && root.has-cover: Rectangle {
+    if root.has-cover: Rectangle {
         width: 100%;
         height: 100%;
-        background: Theme.accent.with-alpha(0.32);
+        background: Theme.accent;
+        opacity: root.is-target || root.marked ? 0.32 : 0;
+        animate opacity { duration: Theme.quick; }
     }
 
     if root.compact || !root.has-cover: Image {
@@ -130,8 +156,16 @@ component FolderTile inherits Rectangle {
     focus := FocusScope {
         focus-on-click: false;
         key-pressed(event) => {
+            if (root.selectable && event.modifiers.control && event.text == " ") {
+                root.mark();
+                return accept;
+            }
             if (event.text == Key.Return || event.text == " ") {
                 root.clicked();
+                return accept;
+            }
+            if (root.selectable && event.text == Key.Delete && (root.marked || !root.is-marking)) {
+                root.delete-wanted();
                 return accept;
             }
             if (ClipMenuState.is-menu-key(event)) {
@@ -143,10 +177,28 @@ component FolderTile inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { root.clicked(); }
+        clicked => { root.press(); }
         pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.with-control = event.modifiers.control;
+                root.with-shift = event.modifiers.shift;
+            }
             if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
                 root.menu-wanted(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
+            }
+        }
+    }
+    sign := SelectSign {
+        x: 8px;
+        y: 8px;
+        shown: root.selectable && (root.is-lit || root.is-marking);
+        selected: root.marked;
+        label: Texts.get("clips.select") + ": " + root.title;
+        clicked => {
+            if (self.with-shift) {
+                root.mark-to();
+            } else {
+                root.mark();
             }
         }
     }
@@ -182,8 +234,12 @@ export component FolderRow inherits TouchArea {
     property <length> new-width: list.content-width + root.pitch <= root.width ? ClipDrag.tile-width : 58px;
     property <length> edge: 48px;
 
+    /// Where the row is going, which may take a moment.
+    property <length> goal;
+
     function scroll-to(x: length) {
-        list.content-x = max(root.furthest, min(0px, x));
+        root.goal = max(root.furthest, min(0px, x));
+        list.content-x = root.goal;
     }
 
     /// The keyboard may reach a folder that is not visible.
@@ -211,7 +267,7 @@ export component FolderRow inherits TouchArea {
     changed left => { root.tell-place(); }
     changed top => { root.tell-place(); }
     changed scrolled => { root.tell-place(); }
-    changed furthest => { root.scroll-to(list.content-x); }
+    changed furthest => { root.scroll-to(root.goal); }
     property <int> revealed: ClipsState.revealed;
     changed revealed => {
         if (root.revealed > 0) {
@@ -229,7 +285,7 @@ export component FolderRow inherits TouchArea {
         if (root.furthest == 0px || event.delta-y == 0px) {
             return reject;
         }
-        root.scroll-to(list.content-x + event.delta-y);
+        root.scroll-to(root.goal + event.delta-y);
         return accept;
     }
 
@@ -240,6 +296,8 @@ export component FolderRow inherits TouchArea {
         mouse-drag-pan-enabled: false;
         content-width: (ClipsState.games.length + 1) * root.pitch - ClipDrag.tile-gap;
         content-height: self.height;
+        // Carried clips pull the row themselves, step by step.
+        animate content-x { duration: ClipDrag.active ? 0ms : Theme.calm; easing: ease-out; }
 
         FolderTile {
             x: 0;
@@ -266,6 +324,11 @@ export component FolderRow inherits TouchArea {
             selected: ClipsState.game == game.key;
             is-asked: ClipMenuState.asked-game == game.key;
             is-target: ClipDrag.target == i;
+            selectable: true;
+            marked: game.selected;
+            mark => { ClipsState.select-folder(game.key); }
+            mark-to => { ClipsState.select-folders-to(game.key); }
+            delete-wanted => { ClipMenuState.ask-delete-folders(game.key); }
             clicked => { ClipsState.open-game(game.key); }
             menu-wanted(x, y, by-key) => { ClipMenuState.open-game(game.key, x, y, by-key); }
             changed has-focus => {
@@ -288,13 +351,13 @@ export component FolderRow inherits TouchArea {
         x: 6px;
         y: (parent.height - self.height) / 2;
         icon: @image-url("../icons/chevron-left.svg");
-        clicked => { root.scroll-to(list.content-x + root.width * 0.7); }
+        clicked => { root.scroll-to(root.goal + root.width * 0.7); }
     }
     if list.content-x > root.furthest: ScrollButton {
         x: list.width - self.width - 6px;
         y: (parent.height - self.height) / 2;
         icon: @image-url("../icons/chevron-right.svg");
-        clicked => { root.scroll-to(list.content-x - root.width * 0.7); }
+        clicked => { root.scroll-to(root.goal - root.width * 0.7); }
     }
     // Clips at the edge pull more folders in.
     Timer {
@@ -302,9 +365,9 @@ export component FolderRow inherits TouchArea {
         running: ClipDrag.over-row && root.furthest < 0;
         triggered => {
             if (ClipDrag.x < root.absolute-position.x + root.edge) {
-                root.scroll-to(list.content-x + 10px);
+                root.scroll-to(root.goal + 10px);
             } else if (ClipDrag.x > root.absolute-position.x + list.width - root.edge) {
-                root.scroll-to(list.content-x - 10px);
+                root.scroll-to(root.goal - 10px);
             }
         }
     }

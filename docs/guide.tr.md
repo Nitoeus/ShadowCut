@@ -25,14 +25,15 @@ En üstteki satır hem başlık çubuğu hem menüdür: pencereyi taşımak içi
   - Bir oyunun klasörü açıkken düğmeler resminin ana rengini alır.
   - Taşımak için klibi bir klasörün üstüne, yeni klasör için artının üstüne sürükleyin. "Geri al" eski yerine döndürür. Başka hiçbir dosyanın üstüne yazılmaz.
   - Kopyasını vermek için klibi pencerenin dışına, örneğin Dosya Gezgini'ne veya bir sohbete sürükleyin.
-  - Ctrl + tık veya onay işareti birden çok klip seçer, Ctrl + A hepsini seçer, Esc bırakır. Seçilenler birlikte taşınır, kopyalanır ve silinir.
+  - Ctrl + tık veya onay işareti birden çok klip seçer, Shift + tık oraya kadar olanları, Ctrl + A hepsini seçer, Esc bırakır. Seçilenler birlikte taşınır, kopyalanır ve silinir.
+  - Klasörler de aynı şekilde seçilir. Delete, sorduktan sonra içlerindeki klipleri geri dönüşüm kutusuna taşır. İçinde başka dosyalar da olan klasör yerinde kalır.
   - Klibe sağ tıklayarak ya da üç noktasından taşıyın, dosyasını kopyalayın, adını değiştirin, resmini oyunun resmi yapın veya taslağını silin. Son tıklanan klipte F2 adını değiştirir, Ctrl + C kopyalar, Delete sorduktan sonra siler.
-  - Klasöre sağ tıklayarak başa sabitleyin, resmini seçin ya da boşsa silin.
+  - Klasöre sağ tıklayarak başa sabitleyin, resmini değiştirin, seçin ya da silin.
 - **Ayarlar:** solda görüntü, ses, anlık tekrar, kısayollar ve diğerleri listelenir. "Genel" bölümünden canlı önizleme ve oyunun rengi kapatılabilir. Dar pencerede liste, üstte bir simge satırı olur. Ses izlerinin dosyadaki sırasını değiştirmek için noktalarından sürükleyin.
 
 Başka bir klasör seçilmedikçe videolar, Windows video kitaplığındaki `ShadowCut` klasörüne kaydedilir. Orada her oyunun kendi klasörü vardır; dosya adları `Elden Ring\Elden Ring 2026-12-22 21.15.04 Replay.mp4` gibidir. Tam ekranda oyun yokken kaydedilenler `Desktop` klasörüne gider.
 
-Ayarlar `%APPDATA%\ShadowCut\settings.json` dosyasındadır. Seçilen resimler (`covers`), sabitlenen klasörler, favoriler, görünüm ve yarım kalan düzenlemeler (`drafts`) de aynı klasördedir.
+Ayarlar `%APPDATA%\ShadowCut\settings.json` dosyasındadır. Seçilen resimler (`covers`), sabitlenen klasörler, favoriler, görünüm, pencerenin yeri ve yarım kalan düzenlemeler (`drafts`) de aynı klasördedir.
 
 ## Oyunların resimleri
 
@@ -70,9 +71,11 @@ FPS veya boyut değişince görüntü yeniden kodlanır, bu yüzden kayıpsız o
 
 ## Klip düzenleme
 
-Klipteki makas düzenleyiciyi açar. Solda klasörler durur, açık olan klip işaretlidir. Açmak için bir klibe tıklayın; başka klasöre taşımak ya da sona eklemek için yana doğru, klasöre veya zaman çizelgesine sürükleyin. "Oynat"ın yanındaki düğmeler klasörün önceki ve sonraki klibine gider, "Klibi sil" açık olanı sorduktan sonra geri dönüşüm kutusuna taşır.
+Klipteki makas düzenleyiciyi açar. Solda klasörler durur, açık olan klip işaretlidir. Açmak için bir klibe tıklayın; başka klasöre taşımak ya da sona eklemek için yana doğru, klasöre veya zaman çizelgesine sürükleyin. "Oynat"ın yanındaki düğmeler aynı listenin önceki ve sonraki klibine gider, "Klibi sil" açık olanı sorduktan sonra geri dönüşüm kutusuna taşır.
 
-Listede bir klibi tutup yukarı veya aşağı çekmek yoldaki klipleri seçer; liste kenarlarda kendiliğinden kayar. Ctrl + tık tek klip ekler, Shift + tık oraya kadar hepsini seçer, Esc bırakır. Listenin altındaki düğmeler seçilenleri taşır, kopyalar veya siler.
+Listenin üstündeki "Klipler" kayıtları ve tekrarları, "Kesilenler" onlardan kestiklerinizi gösterir.
+
+Listede bir klibi tutup yukarı veya aşağı çekmek yoldaki klipleri seçer; liste kenarlarda kendiliğinden kayar. Ctrl + tık tek klip ekler, Shift + tık oraya kadar hepsini seçer, Esc bırakır. Listenin altındaki düğmeler seçilenleri taşır, kopyalar veya siler. Klip seçiliyken Delete de onları siler.
 
 Videoyu doğrudan önizlemede ayarlayın: tekerlek farenin olduğu yere yakınlaştırır, sürükleme taşır, çift tık tümünü gösterir. Bu, oynatma çizgisindeki parçayı ya da seçiliyse yakınlaştırma anını değiştirir.
 

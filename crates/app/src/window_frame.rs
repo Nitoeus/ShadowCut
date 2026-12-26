@@ -16,12 +16,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     NCCALCSIZE_PARAMS, PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE,
     SC_SIZE, SIZE_MAXIMIZED, SIZE_RESTORED, SM_CXPADDEDBORDER, SM_CYSIZEFRAME, SWP_FRAMECHANGED,
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, TPM_RETURNCMD,
-    TrackPopupMenu, WM_DPICHANGED, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
-    WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCRBUTTONUP, WM_SIZE,
-    WM_SYSCOMMAND, WS_THICKFRAME,
+    TrackPopupMenu, WM_CLOSE, WM_DPICHANGED, WM_EXITSIZEMOVE, WM_NCCALCSIZE, WM_NCDESTROY,
+    WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
+    WM_NCMOUSEMOVE, WM_NCRBUTTONUP, WM_QUERYENDSESSION, WM_SIZE, WM_SYSCOMMAND, WS_THICKFRAME,
 };
 
 use crate::title_bar::{self, Part};
+use crate::window_place;
 
 /// Tells this subclass apart from others of the same window.
 const SUBCLASS: usize = 1;
@@ -168,6 +169,11 @@ unsafe extern "system" fn handle(
             let result = forward();
             keep_size(window, before);
             result
+        }
+        // In full screen, it would remember the size of the screen.
+        WM_EXITSIZEMOVE | WM_CLOSE | WM_QUERYENDSESSION if has_frame(window) => {
+            window_place::remember(window);
+            forward()
         }
         WM_NCDESTROY => {
             // Windows removes it anyway together with the window.

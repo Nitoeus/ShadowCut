@@ -1,3 +1,4 @@
+import { Theme } from "../theme.slint";
 import { LivePreview, LookState } from "../look_state.slint";
 import { ClipPicture } from "clip_picture.slint";
 
@@ -14,6 +15,8 @@ export component ClipScreen inherits ClipPicture {
 
     source: root.is-live ? LivePreview.picture : root.still;
     icon: @image-url("../icons/clips.svg");
+    closeness: root.pointed && !root.is-live ? 1.04 : 1;
+    animate closeness { duration: Theme.calm; easing: ease-out-quart; }
 
     changed pointed => {
         root.was-asked = false;

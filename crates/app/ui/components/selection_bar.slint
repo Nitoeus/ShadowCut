@@ -1,25 +1,27 @@
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipsState } from "../state.slint";
-import { ClipAction, ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { ClipAction, ClipMenuState } from "../clip_menu_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
 
-/// What can be done with all selected clips.
-export component SelectionBar inherits HorizontalLayout {
-    in property <bool> compact;
+/// Lets go of everything, and tells what is selected.
+component SelectionText inherits HorizontalLayout {
+    in property <string> text;
+    callback select-none();
 
     spacing: Theme.space-s;
+    horizontal-stretch: 1;
     VerticalLayout {
         alignment: center;
         AppButton {
             kind: ButtonKind.quiet;
             icon: @image-url("../icons/close.svg");
             label: Texts.get("clips.select_none");
-            clicked => { ClipsState.select-none(); }
+            clicked => { root.select-none(); }
         }
     }
     Text {
-        text: ClipsState.selected-text;
+        text: root.text;
         color: Theme.text;
         font-size: Theme.font-body;
         font-weight: 600;
@@ -27,10 +29,41 @@ export component SelectionBar inherits HorizontalLayout {
         horizontal-stretch: 1;
         overflow: elide;
     }
+}
+
+component SelectAllButton inherits AppButton {
+    in property <bool> compact;
+
+    icon: @image-url("../icons/select-all.svg");
+    text: root.compact ? "" : Texts.get("clips.select_all");
+    label: Texts.get("clips.select_all");
+}
+
+component DeleteButton inherits AppButton {
+    in property <bool> compact;
+
+    icon: @image-url("../icons/delete.svg");
+    text: root.compact ? "" : Texts.get("clips.delete");
+    label: Texts.get("clips.delete");
+}
+
+/// What can be done with all selected clips.
+export component SelectionBar inherits HorizontalLayout {
+    in property <bool> compact;
+
+    spacing: Theme.space-s;
+    SelectionText {
+        text: ClipsState.selected-text;
+        select-none => { ClipsState.select-none(); }
+    }
     VerticalLayout {
         alignment: center;
         HorizontalLayout {
             spacing: Theme.space-s;
+            SelectAllButton {
+                compact: root.compact;
+                clicked => { ClipsState.select-all(); }
+            }
             AppButton {
                 kind: ButtonKind.primary;
                 icon: @image-url("../icons/folder.svg");
@@ -49,14 +82,34 @@ export component SelectionBar inherits HorizontalLayout {
                     ClipMenuState.run(ClipAction.copy);
                 }
             }
-            AppButton {
-                icon: @image-url("../icons/delete.svg");
-                text: root.compact ? "" : Texts.get("clips.delete");
-                label: Texts.get("clips.delete");
-                clicked => {
-                    ClipMenuState.use-selected();
-                    ClipMenuState.question = ClipQuestion.delete;
-                }
+            DeleteButton {
+                compact: root.compact;
+                clicked => { ClipMenuState.ask-delete-marked(); }
+            }
+        }
+    }
+}
+
+/// The same for selected folders.
+export component FolderSelectionBar inherits HorizontalLayout {
+    in property <bool> compact;
+
+    spacing: Theme.space-s;
+    SelectionText {
+        text: ClipsState.selected-folders-text;
+        select-none => { ClipsState.select-no-folders(); }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            SelectAllButton {
+                compact: root.compact;
+                clicked => { ClipsState.select-all-folders(); }
+            }
+            DeleteButton {
+                compact: root.compact;
+                clicked => { ClipMenuState.ask-delete-folders(""); }
             }
         }
     }

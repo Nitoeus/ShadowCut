@@ -2,6 +2,7 @@ import { MenuKind, OpenMenu } from "menu.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
 import { EditorState, Pointer } from "../editor_state.slint";
 import { ClipMap } from "clip_map.slint";
 import { MarkSign } from "mark_sign.slint";
@@ -90,6 +91,10 @@ component PieceArea inherits Rectangle {
             }
             if (event.kind == PointerEventKind.down) {
                 root.dragging = false;
+                // Whatever had the keys lets go of them, so Delete is for the pieces.
+                ClipsState.select-none();
+                EditorState.stop-typing();
+                EditorState.typing-ended += 1;
                 EditorState.press(root.row-at-mouse(), root.height-in-row(), self.mouse-x / self.width, event.modifiers.control, event.modifiers.shift);
             } else {
                 root.dragging = false;

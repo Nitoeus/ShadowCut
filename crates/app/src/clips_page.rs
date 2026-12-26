@@ -26,6 +26,7 @@ use crate::covers;
 use crate::drafts::{self, DraftStore};
 use crate::editor;
 use crate::favourites::Favourites;
+use crate::folder_selection::{self, FolderSelection};
 use crate::live_preview;
 use crate::online_covers::{self, Asked};
 use crate::pinned_folders;
@@ -59,6 +60,7 @@ pub struct ClipsPage {
     /// The clips whose menu was opened last, or that the mouse carries.
     pub chosen: RefCell<Vec<ClipFile>>,
     pub selection: Selection,
+    pub folder_selection: FolderSelection,
     pub dragging: Dragging,
     pub asked: Asked,
     /// The key of a folder that was just created.
@@ -162,6 +164,7 @@ pub fn show(app: &App) {
         clips.iter().map(|&index| &files[index]).collect()
     };
     page.selection.keep_only(&shown);
+    page.folder_selection.keep_only(&games);
     page.listed.replace(clips.clone());
 
     state.set_has_clips(!files.is_empty());
@@ -207,6 +210,7 @@ pub fn show(app: &App) {
         cover: page.game_picture(game, &files),
         icon: page.game_icon(game),
         pinned: game.is_pinned,
+        selected: page.folder_selection.contains(&game.key),
     });
     page.game_views.set_vec(views.collect::<Vec<_>>());
     if let Some(key) = page.new_folder.take()
@@ -226,6 +230,9 @@ pub fn show(app: &App) {
 
     drop((files, games));
     clip_selection::show(app);
+    folder_selection::show(app);
+    // Whatever had the keys was replaced with the lists.
+    state.set_listed(state.get_listed() + 1);
     editor::show_files(app);
     viewer::show_place(app);
     live_preview::follow_list(app);

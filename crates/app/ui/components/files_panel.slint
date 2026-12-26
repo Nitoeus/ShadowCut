@@ -3,12 +3,14 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipsState } from "../state.slint";
 import { ClipDrag } from "../clip_drag_state.slint";
-import { ClipAction, ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { ClipAction, ClipMenuState } from "../clip_menu_state.slint";
 import { FilesState } from "../files_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
 import { FileEntry } from "file_entry.slint";
+import { Segments } from "segments.slint";
 import { SettingTile } from "setting_tile.slint";
 import { SortButton } from "sort_choice.slint";
+import { Entrance, Renewal } from "transition.slint";
 
 /// What the mouse does since it went down on the list.
 enum Pull { none, carry, sweep, nothing }
@@ -62,8 +64,7 @@ component MarkedBar inherits Rectangle {
                 icon: @image-url("../icons/delete.svg");
                 text: Texts.get("clips.delete");
                 clicked => {
-                    ClipMenuState.use-selected();
-                    ClipMenuState.question = ClipQuestion.delete;
+                    ClipMenuState.ask-delete-marked();
                 }
             }
         }
@@ -162,9 +163,15 @@ export component FilesPanel inherits Rectangle {
     changed scrolled => { root.tell-place(); }
     changed revealed => { root.reveal(); }
 
+    property <int> tab: FilesState.tab;
+    changed tab => { renewal.start(); }
+
     background: Theme.surface;
     border-radius: Theme.radius-large;
+    opacity: entrance.progress;
 
+    entrance := Entrance { }
+    renewal := Renewal { }
     keys := FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
@@ -185,8 +192,7 @@ export component FilesPanel inherits Rectangle {
                 return accept;
             }
             if (event.text == Key.Delete) {
-                ClipMenuState.use-selected();
-                ClipMenuState.question = ClipQuestion.delete;
+                ClipMenuState.ask-delete-marked();
                 return accept;
             }
             return reject;
@@ -216,6 +222,13 @@ export component FilesPanel inherits Rectangle {
                 label: Texts.get("clips.new_folder");
                 clicked => { ClipMenuState.ask-new-folder(false); }
             }
+        }
+        Segments {
+            background: Theme.control;
+            horizontal-stretch: 1;
+            options: [Texts.get("files.clips"), Texts.get("files.cuts")];
+            index: FilesState.tab;
+            chosen(index) => { FilesState.choose-tab(index); }
         }
         touch := TouchArea {
             property <int> hovered: self.has-hover && root.pull == Pull.none ? root.row-at(self.mouse-y) : -1;
@@ -259,7 +272,16 @@ export component FilesPanel inherits Rectangle {
                 }
             }
 
+            if FilesState.rows.length == 0: Text {
+                width: parent.width - 2 * Theme.space-m;
+                text: FilesState.tab == 1 ? Texts.get("files.no_cuts") : Texts.get("files.no_clips");
+                color: Theme.text-muted;
+                font-size: 13px;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
             list := ListView {
+                opacity: renewal.progress;
                 width: 100%;
                 height: 100%;
                 for row[index] in FilesState.rows: FileEntry {
