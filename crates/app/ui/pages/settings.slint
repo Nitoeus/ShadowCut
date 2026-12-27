@@ -8,6 +8,7 @@ import { AppButton, ButtonKind } from "../components/button.slint";
 import { Toggle } from "../components/toggle.slint";
 import { Dropdown } from "../components/dropdown.slint";
 import { Card, Divider, KeyLabel, PageFrame, SettingRow } from "../components/layout.slint";
+import { LengthSlider } from "../components/length_slider.slint";
 import { SettingsNav } from "../components/settings_nav.slint";
 import { TracksCard } from "../components/tracks.slint";
 import { UpdateCard } from "../components/update_card.slint";
@@ -133,6 +134,8 @@ component MicrophoneCard inherits Card {
 }
 
 component ReplayCard inherits Card {
+    property <length> card-width: self.width;
+
     ToggleRow {
         title: Texts.get("settings.replay_on");
         hint: SettingsState.replay-description;
@@ -141,19 +144,17 @@ component ReplayCard inherits Card {
         on: SettingsState.replay-enabled;
     }
     Divider { }
-    ChoiceRow {
+    SettingRow {
         title: Texts.get("settings.replay_length");
         icon: @image-url("../icons/replay.svg");
-        id: ChoiceId.replay-length;
-        choice: SettingsState.replay-length;
-    }
-    Divider { }
-    ChoiceRow {
-        title: Texts.get("settings.replay_storage");
-        hint: Texts.get("settings.replay_storage_hint");
-        icon: @image-url("../icons/clips.svg");
-        id: ChoiceId.replay-storage;
-        choice: SettingsState.replay-storage;
+        LengthSlider {
+            compact: root.card-width < 520px;
+            label: Texts.get("settings.replay_length");
+            minutes-unit: Texts.get("unit.minutes_field");
+            seconds-unit: Texts.get("unit.seconds_field");
+            seconds: SettingsState.replay-seconds;
+            chosen(seconds) => { SettingsState.set-replay-length(seconds); }
+        }
     }
 }
 

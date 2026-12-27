@@ -118,7 +118,7 @@ ShadowCut looks for a newer version on GitHub when its window opens and once a d
 - ShadowCut goes online for two things: to look for updates on GitHub, and to ask the shops of Steam and Microsoft for the picture of a game that has none on your computer. Only the name of the game or its number there is sent. Settings, General turns the pictures off.
 - Nothing is injected into games. Windows itself delivers the picture and the sound.
 - Only the state of the hotkeys you chose is read. What you type is not recorded.
-- Instant replay keeps the last moments in a temporary file on your computer, or in memory if you prefer.
+- Instant replay keeps the last moments in a temporary file on your computer.
 - Settings and drafts stay in `%APPDATA%\ShadowCut`. They are **not encrypted**.
 
 ## Building

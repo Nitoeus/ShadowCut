@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use shadowcut_capture::Display;
-use shadowcut_config::{Codec, MicrophoneMode, Settings, StorageKind, TrackId};
+use shadowcut_config::{Codec, MicrophoneMode, Settings, TrackId};
 use shadowcut_engine::{
     AppFilter, AudioTrack, MicrophoneGate, ReplaySettings, ReplayStorage, SessionSettings,
     TrackSource,
@@ -42,10 +42,7 @@ pub fn session_settings(
         show_cursor: settings.video.show_cursor,
         replay: settings.replay.enabled.then(|| ReplaySettings {
             length: Duration::from_secs(settings.replay.seconds.into()),
-            storage: match settings.replay.storage {
-                StorageKind::Disk => ReplayStorage::Disk(local_data_folder()),
-                StorageKind::Memory => ReplayStorage::Memory,
-            },
+            storage: ReplayStorage::Disk(local_data_folder()),
         }),
     }
 }

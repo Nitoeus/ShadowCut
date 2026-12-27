@@ -11,16 +11,17 @@ export enum ClipSign { none, replay, recording, cut }
 export global Theme {
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
 
-    out property <color> background: root.dark ? #16181b : #eef1f5;
-    out property <color> chrome: root.dark ? #1b1e22 : #e6eaf0;
-    out property <color> surface: root.dark ? #22262b : #ffffff;
-    out property <color> surface-raised: root.dark ? #2b3037 : #ffffff;
-    out property <color> control: root.dark ? #30353d : #e3e8ef;
-    out property <color> control-hover: root.dark ? #3b414b : #d6dde6;
+    // The dark grays are neutral, without a blue tint.
+    out property <color> background: root.dark ? #121212 : #eef1f5;
+    out property <color> chrome: root.dark ? #161616 : #e6eaf0;
+    out property <color> surface: root.dark ? #1d1d1d : #ffffff;
+    out property <color> surface-raised: root.dark ? #262626 : #ffffff;
+    out property <color> control: root.dark ? #2d2d2d : #e3e8ef;
+    out property <color> control-hover: root.dark ? #393939 : #d6dde6;
     /// Groups settings on a surface, and what can be changed inside.
-    out property <color> card: root.dark ? #2a2f36 : #f3f6fa;
-    out property <color> field: root.dark ? #363c45 : #e3e8ef;
-    out property <color> field-hover: root.dark ? #434a55 : #d6dde6;
+    out property <color> card: root.dark ? #252525 : #f3f6fa;
+    out property <color> field: root.dark ? #333333 : #e3e8ef;
+    out property <color> field-hover: root.dark ? #404040 : #d6dde6;
     out property <color> divider: root.dark ? #ffffff12 : #00000012;
     /// Sets something apart on any background, also on a colored one.
     out property <color> veil: root.dark ? #ffffff10 : #0000000b;
@@ -29,7 +30,7 @@ export global Theme {
     out property <color> shadow: root.dark ? #00000022 : #0000000c;
 
     out property <color> text: root.dark ? #ffffff : #1a1c1e;
-    out property <color> text-muted: root.dark ? #b0b5bd : #5c6168;
+    out property <color> text-muted: root.dark ? #b3b3b3 : #5c6168;
 
     // The open game lends its color to pages that show its clips. Both
     // variants are already readable on the surfaces of their theme.
@@ -60,12 +61,12 @@ export global Theme {
     out property <color> danger-soft: root.dark ? #e04c5a2b : #c42b1c1a;
 
     /// Covers sounds that are not heard, because the picture already ended.
-    out property <color> removed: root.dark ? #22262bd8 : #ffffffe0;
+    out property <color> removed: root.dark ? #1d1d1dd8 : #ffffffe0;
     out property <color> selection: root.dark ? #60cdff33 : #0067c02e;
     /// The line to which an edge of the timeline jumps.
     out property <color> guide: root.accent;
     /// A picture on the timeline before its small pictures are known.
-    out property <color> picture: root.dark ? #111316 : #dce1e8;
+    out property <color> picture: root.dark ? #0d0d0d : #dce1e8;
     /// Where the picture of a clip comes closer.
     out property <color> zoom: root.dark ? #60cdff : #0067c0;
     out property <color> zoom-active: root.dark ? #8cdbff : #0058a6;

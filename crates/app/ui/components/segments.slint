@@ -4,6 +4,8 @@ component Segment inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     in property <bool> enabled: true;
+    /// Shares the width evenly with the others.
+    in property <bool> even;
     callback clicked();
 
     opacity: root.enabled ? 1 : 0.4;
@@ -21,9 +23,13 @@ component Segment inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     forward-focus: focus;
 
-    HorizontalLayout {
-        padding-left: Theme.space-m;
-        padding-right: Theme.space-m;
+    min-width: root.even ? 0px : content.min-width;
+    preferred-width: root.even ? 0px : content.preferred-width;
+    horizontal-stretch: root.even ? 1 : 0;
+
+    content := HorizontalLayout {
+        padding-left: root.even ? Theme.space-xs : Theme.space-m;
+        padding-right: self.padding-left;
         Text {
             text: root.text;
             color: root.selected ? Theme.accent-text : Theme.text-muted;
@@ -56,10 +62,12 @@ export component Segments inherits Rectangle {
     in property <int> index;
     /// Which options cannot be chosen, if any.
     in property <[bool]> disabled;
+    /// Fills the whole width with options of the same size.
+    in property <bool> even;
     callback chosen(index: int);
 
     height: Theme.control-height;
-    horizontal-stretch: 0;
+    horizontal-stretch: root.even ? 1 : 0;
     vertical-stretch: 0;
     border-radius: Theme.radius;
     background: Theme.surface;
@@ -71,6 +79,7 @@ export component Segments inherits Rectangle {
             text: option;
             selected: i == root.index;
             enabled: !root.disabled[i];
+            even: root.even;
             clicked => { root.chosen(i); }
         }
     }

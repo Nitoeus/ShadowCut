@@ -7,11 +7,13 @@ import { Segments } from "segments.slint";
 export component SizeChoice inherits HorizontalLayout {
     /// For every size, whether the clip fits.
     in property <[bool]> possible;
+    in property <bool> even;
     in-out property <int> choice;
     out property <bool> fits: root.choice == 0 || root.possible[root.choice];
 
     Segments {
         background: Theme.control;
+        even: root.even;
         options: [
             Texts.get("export.original"),
             Texts.megabytes(10),

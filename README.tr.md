@@ -118,7 +118,7 @@ ShadowCut, penceresi açılınca ve açık kaldıkça günde bir kez GitHub'da y
 - ShadowCut internete iki iş için bağlanır: GitHub'da güncelleme aramak ve bilgisayarınızda resmi olmayan oyunların resmini Steam ve Microsoft mağazalarından istemek. Yalnızca oyunun adı veya oradaki numarası gönderilir. Resimler Ayarlar, Genel bölümünden kapatılabilir.
 - Oyunların içine hiçbir şey yüklenmez. Görüntüyü ve sesi Windows'un kendisi verir.
 - Yalnızca seçtiğiniz kısayol tuşlarının durumu okunur. Yazdıklarınız kaydedilmez.
-- Anlık tekrar, son anları bilgisayarınızdaki geçici bir dosyada, isterseniz bellekte tutar.
+- Anlık tekrar, son anları bilgisayarınızdaki geçici bir dosyada tutar.
 - Ayarlar ve taslaklar `%APPDATA%\ShadowCut` klasöründe kalır; **şifrelenmez**.
 
 ## Derleme

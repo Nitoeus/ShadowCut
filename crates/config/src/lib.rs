@@ -12,8 +12,7 @@ pub use folders::{
     SOUND,
 };
 pub use settings::{
-    AudioConfig, Codec, Hotkey, HotkeyConfig, MicrophoneMode, ReplayConfig, Settings, StorageKind,
-    VideoConfig,
+    AudioConfig, Codec, Hotkey, HotkeyConfig, MicrophoneMode, ReplayConfig, Settings, VideoConfig,
 };
 pub use store::{ConfigError, SettingsStore, replace_file};
 pub use tracks::TrackId;

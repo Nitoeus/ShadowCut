@@ -28,7 +28,7 @@ component WideChoices inherits HorizontalLayout {
         ChoiceName { text: "FPS"; }
         Segments {
             background: Theme.control;
-            options: [Texts.get("export.original"), "60", "30"];
+            options: [Texts.get("export.original"), "120", "60", "30"];
             disabled: ViewerState.useless-rates;
             index: ViewerState.lowers-rate ? ViewerState.fps-choice : 0;
             chosen(index) => { ViewerState.choose-rate(index); }
@@ -59,7 +59,7 @@ component NarrowChoices inherits HorizontalLayout {
     Dropdown {
         width: root.list-width;
         label: "FPS";
-        options: [Texts.get("viewer.original_fps"), "60 FPS", "30 FPS"];
+        options: [Texts.get("viewer.original_fps"), "120 FPS", "60 FPS", "30 FPS"];
         index: ViewerState.lowers-rate ? ViewerState.fps-choice : 0;
         chosen(index) => { ViewerState.choose-rate(index); }
     }

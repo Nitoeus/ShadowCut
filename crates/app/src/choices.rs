@@ -1,4 +1,4 @@
-use shadowcut_config::{Codec, MicrophoneMode, Settings, StorageKind};
+use shadowcut_config::{Codec, MicrophoneMode, Settings};
 use shadowcut_i18n::{Language, Texts};
 use shadowcut_protocol::DisplayInfo;
 
@@ -7,7 +7,6 @@ use crate::ui::ChoiceId;
 const HEIGHTS: [u32; 5] = [2160, 1440, 1080, 720, 480];
 const FPS: [u32; 5] = [30, 60, 120, 144, 240];
 const BITRATES: [u32; 10] = [8, 15, 20, 30, 40, 50, 60, 80, 100, 150];
-const REPLAY_SECONDS: [u32; 7] = [15, 30, 60, 120, 300, 600, 1200];
 
 /// One line of a list, with the settings that choosing it results in.
 #[derive(Debug)]
@@ -29,23 +28,11 @@ impl Choices<'_> {
             ChoiceId::Monitor => self.monitors(),
             ChoiceId::Resolution => self.resolutions(),
             ChoiceId::Fps => self.frame_rates(),
-            ChoiceId::Bitrate => self.numbers(
-                &BITRATES,
-                self.settings.video.bitrate_mbps,
-                |mbps| format!("{mbps} Mbps"),
-                |settings, mbps| settings.video.bitrate_mbps = mbps,
-            ),
+            ChoiceId::Bitrate => self.bitrates(),
             ChoiceId::Codec => vec![
                 self.text("video.h264", |settings| settings.video.codec = Codec::H264),
                 self.text("video.hevc", |settings| settings.video.codec = Codec::Hevc),
             ],
-            ChoiceId::ReplayLength => self.numbers(
-                &REPLAY_SECONDS,
-                self.settings.replay.seconds,
-                |seconds| self.texts.duration(seconds),
-                |settings, seconds| settings.replay.seconds = seconds,
-            ),
-            ChoiceId::ReplayStorage => self.storages(),
             ChoiceId::Microphone => vec![
                 self.microphone("microphone.off", MicrophoneMode::Off),
                 self.microphone("microphone.always_on", MicrophoneMode::AlwaysOn),
@@ -58,22 +45,47 @@ impl Choices<'_> {
 
     /// The size of a recording, roughly, because it depends on the picture.
     pub fn estimated_size(&self, seconds: u32) -> String {
-        self.size_at(self.settings.video.bitrate_mbps.into(), seconds)
-    }
-
-    /// The memory that the engine reserves for a replay. It holds some seconds
-    /// more than the replay, all of them as busy as they can get.
-    fn replay_memory(&self) -> String {
-        const EXTRA_SECONDS: u32 = 7;
-        const BUSY: f64 = 1.5 * 1.1;
-        let mbps = f64::from(self.settings.video.bitrate_mbps) * BUSY;
-        self.size_at(mbps, self.settings.replay.seconds + EXTRA_SECONDS)
-    }
-
-    fn size_at(&self, mbps: f64, seconds: u32) -> String {
         const STEP: u64 = 10 << 20;
+        let mbps = f64::from(self.settings.video.bitrate_mbps);
         let bytes = mbps * 1e6 / 8.0 * f64::from(seconds);
         self.texts.size((bytes as u64).div_ceil(STEP) * STEP)
+    }
+
+    /// The lowest bitrate at which fast scenes stay sharp, for the chosen
+    /// picture, frame rate and codec.
+    fn recommended_bitrate(&self) -> Option<u32> {
+        const H264_BITS_PER_PIXEL: f64 = 0.13;
+        const HEVC_BITS_PER_PIXEL: f64 = 0.09;
+        let video = &self.settings.video;
+        let display = self.display()?;
+        let height = f64::from(video.height.unwrap_or(display.height).min(display.height));
+        let width = f64::from(display.width) * height / f64::from(display.height.max(1));
+        let bits = match video.codec {
+            Codec::H264 => H264_BITS_PER_PIXEL,
+            Codec::Hevc => HEVC_BITS_PER_PIXEL,
+        };
+        let needed = width * height * f64::from(video.fps) * bits / 1e6;
+        BITRATES
+            .into_iter()
+            .find(|mbps| f64::from(*mbps) >= needed)
+            .or(BITRATES.last().copied())
+    }
+
+    fn bitrates(&self) -> Vec<Entry> {
+        let recommended = self.recommended_bitrate();
+        self.numbers(
+            &BITRATES,
+            self.settings.video.bitrate_mbps,
+            |mbps| {
+                let label = format!("{mbps} Mbps");
+                if Some(mbps) == recommended {
+                    self.texts.with("video.recommended", "value", &label)
+                } else {
+                    label
+                }
+            },
+            |settings, mbps| settings.video.bitrate_mbps = mbps,
+        )
     }
 
     /// The size of the picture, its frame rate and its bitrate.
@@ -146,20 +158,6 @@ impl Choices<'_> {
             |fps| format!("{fps} FPS"),
             |settings, fps| settings.video.fps = fps,
         )
-    }
-
-    fn storages(&self) -> Vec<Entry> {
-        let memory = self
-            .texts
-            .with("settings.storage_memory", "size", &self.replay_memory());
-        vec![
-            self.text("settings.storage_disk", |settings| {
-                settings.replay.storage = StorageKind::Disk;
-            }),
-            self.entry(memory, |settings| {
-                settings.replay.storage = StorageKind::Memory;
-            }),
-        ]
     }
 
     fn languages(&self) -> Vec<Entry> {
@@ -269,13 +267,29 @@ mod tests {
     }
 
     #[test]
+    fn recommends_more_for_faster_pictures() {
+        let mut settings = Settings::default();
+        let recommended = |settings: &Settings| {
+            let (rates, _) = labels(settings, ChoiceId::Bitrate);
+            let mut marked = rates.into_iter().filter(|rate| rate.contains('('));
+            (marked.next().unwrap(), marked.next())
+        };
+        assert_eq!(
+            recommended(&settings),
+            ("30 Mbps (recommended)".to_owned(), None)
+        );
+        settings.video.fps = 120;
+        assert_eq!(recommended(&settings).0, "60 Mbps (recommended)");
+        settings.video.codec = Codec::Hevc;
+        assert_eq!(recommended(&settings).0, "40 Mbps (recommended)");
+    }
+
+    #[test]
     fn every_list_contains_the_current_value() {
         for id in [
             ChoiceId::Monitor,
             ChoiceId::Bitrate,
             ChoiceId::Codec,
-            ChoiceId::ReplayLength,
-            ChoiceId::ReplayStorage,
             ChoiceId::Microphone,
             ChoiceId::Language,
         ] {

@@ -4,15 +4,9 @@ import { Texts } from "../texts.slint";
 import { ExportState } from "../editor_state.slint";
 import { TitleBar } from "../title_bar_state.slint";
 import { Floating } from "floating.slint";
-import { Option } from "dialog.slint";
 import { Segments } from "segments.slint";
 import { SizeChoice } from "size_choice.slint";
 import { Entrance } from "transition.slint";
-
-component Name inherits Text {
-    color: Theme.text-muted;
-    font-size: Theme.font-small;
-}
 
 component Note inherits Text {
     color: Theme.text-muted;
@@ -20,148 +14,128 @@ component Note inherits Text {
     wrap: word-wrap;
 }
 
-/// Whether all sounds stay together or each is on its own.
-component SoundLayout inherits VerticalLayout {
-    in property <[string]> options;
-    in property <bool> allows-separate: true;
-    in-out property <bool> separate;
+/// A name with its choice below, and what the choice means.
+component Entry inherits VerticalLayout {
+    in property <string> name;
+    in property <string> hint;
+    in property <color> hint-color: Theme.text-muted;
 
-    spacing: Theme.space-xs;
-    Name { text: Texts.get("settings.sound"); }
-    HorizontalLayout {
-        Segments {
-            background: Theme.control;
-            options: root.options;
-            disabled: [false, !root.allows-separate];
-            index: root.separate && root.allows-separate ? 1 : 0;
-            chosen(index) => {
-                root.separate = index == 1;
-                ExportState.changed();
-            }
-        }
+    spacing: 6px;
+    Text {
+        text: root.name;
+        color: Theme.text;
+        font-size: 13px;
+        font-weight: 600;
+    }
+    @children
+    if root.hint != "": Note {
+        text: root.hint;
+        color: root.hint-color;
     }
 }
 
-/// A choice with its name above.
-component Choice inherits VerticalLayout {
-    in property <string> name;
+/// Options that share the whole width.
+component Choice inherits Entry {
     in property <[string]> options;
     in property <[bool]> disabled;
-    in-out property <int> index;
+    in property <int> index;
+    callback chosen(index: int);
 
-    spacing: Theme.space-xs;
-    Name { text: root.name; }
-    HorizontalLayout {
-        Segments {
-            background: Theme.control;
-            options: root.options;
-            disabled: root.disabled;
-            index: root.index;
-            chosen(index) => {
-                root.index = index;
-                ExportState.changed();
-            }
+    Segments {
+        background: Theme.control;
+        even: true;
+        options: root.options;
+        disabled: root.disabled;
+        index: root.index;
+        chosen(index) => {
+            root.chosen(index);
+            ExportState.changed();
         }
     }
 }
 
 /// How a video is written.
 component VideoOptions inherits VerticalLayout {
-    property <bool> fits: ExportState.size-choice == 0 || ExportState.possible-sizes[ExportState.size-choice];
+    property <bool> limited: ExportState.size-choice != 0;
+    property <bool> fits: !root.limited || ExportState.possible-sizes[ExportState.size-choice];
+    property <bool> lossless: ExportState.only-copy && !ExportState.encodes;
 
-    spacing: Theme.space-m;
+    spacing: Theme.space-l;
 
-    VerticalLayout {
-        spacing: Theme.space-xs;
-        Option {
-            opacity: ExportState.encodes ? 0.5 : 1;
-            title: Texts.get("editor.fast");
-            hint: Texts.get("editor.fast_hint");
-            chosen: ExportState.only-copy;
-            clicked => {
-                ExportState.only-copy = true;
-                ExportState.changed();
-            }
-        }
-        Option {
-            opacity: ExportState.encodes ? 0.5 : 1;
-            title: Texts.get("editor.exact");
-            hint: Texts.get("editor.exact_hint");
-            chosen: !ExportState.only-copy;
-            clicked => {
-                ExportState.only-copy = false;
-                ExportState.changed();
-            }
-        }
+    Choice {
+        name: Texts.get("video.resolution");
+        options: [Texts.get("export.original"), "1440p", "1080p", "720p"];
+        disabled: ExportState.useless-heights;
+        index: ExportState.height-choice;
+        chosen(index) => { ExportState.height-choice = index; }
     }
-    VerticalLayout {
-        spacing: Theme.space-xs;
-        Name { text: Texts.get("export.size"); }
+    Choice {
+        name: Texts.get("export.fps");
+        options: [Texts.get("export.original"), "120", "60", "30"];
+        disabled: ExportState.useless-rates;
+        index: ExportState.fps-choice;
+        chosen(index) => { ExportState.fps-choice = index; }
+    }
+    Entry {
+        name: Texts.get("export.size");
+        hint: !root.limited ? "" : root.fits ? Texts.get("export.size_hint") : Texts.get("export.too_long");
+        hint-color: root.fits ? Theme.text-muted : Theme.danger;
         SizeChoice {
+            even: true;
             possible: ExportState.possible-sizes;
             choice <=> ExportState.size-choice;
             changed choice => { ExportState.changed(); }
         }
     }
     Choice {
-        name: Texts.get("video.resolution");
-        options: [Texts.get("export.original"), "1440p", "1080p", "720p"];
-        disabled: ExportState.useless-heights;
-        index <=> ExportState.height-choice;
+        name: Texts.get("viewer.start_of_cut");
+        hint: !ExportState.can-copy ? Texts.get("editor.must_encode")
+            : ExportState.encodes ? Texts.get("export.encodes")
+            : root.lossless ? Texts.get("editor.fast_hint")
+            : Texts.get("editor.exact_hint");
+        options: [Texts.get("viewer.lossless"), Texts.get("viewer.exact")];
+        disabled: [ExportState.encodes, false];
+        index: root.lossless ? 0 : 1;
+        chosen(index) => {
+            // While it cannot be lossless, the earlier choice is kept.
+            if (!ExportState.encodes) {
+                ExportState.only-copy = index == 0;
+            }
+        }
     }
     Choice {
-        name: Texts.get("export.fps");
-        options: [Texts.get("export.original"), "60", "30"];
-        disabled: ExportState.useless-rates;
-        index <=> ExportState.fps-choice;
-    }
-    SoundLayout {
+        name: Texts.get("audio.sounds");
+        hint: root.limited ? ""
+            : ExportState.separate-sounds ? Texts.get("editor.separate_hint")
+            : Texts.get("editor.mixed_hint");
         options: [Texts.get("export.one_track"), Texts.get("export.own_tracks")];
-        allows-separate: ExportState.size-choice == 0;
-        separate <=> ExportState.separate-sounds;
-    }
-    // Below everything else, so nothing moves away from the mouse.
-    VerticalLayout {
-        spacing: Theme.space-xs;
-        if ExportState.encodes: Note {
-            text: ExportState.can-copy ? Texts.get("export.encodes") : Texts.get("editor.must_encode");
-        }
-        if ExportState.size-choice != 0: Note {
-            text: root.fits ? Texts.get("export.size_hint") : Texts.get("export.too_long");
-            color: root.fits ? Theme.text-muted : Theme.danger;
-        }
-        if ExportState.size-choice == 0: Note {
-            text: ExportState.separate-sounds ? Texts.get("editor.separate_hint") : Texts.get("editor.mixed_hint");
-        }
+        disabled: [false, root.limited];
+        index: ExportState.separate-sounds && !root.limited ? 1 : 0;
+        chosen(index) => { ExportState.separate-sounds = index == 1; }
     }
 }
 
 /// How files with nothing but sound are written.
 component SoundOptions inherits VerticalLayout {
-    spacing: Theme.space-m;
+    spacing: Theme.space-l;
 
     Choice {
         name: Texts.get("export.sound_format");
+        hint: ExportState.sound-format == 0 ? Texts.get("export.mp3_hint")
+            : ExportState.sound-format == 1 ? Texts.get("export.m4a_hint")
+            : Texts.get("export.wav_hint");
         options: ["MP3", "M4A", "WAV"];
-        index <=> ExportState.sound-format;
+        index: ExportState.sound-format;
+        chosen(index) => { ExportState.sound-format = index; }
     }
-    SoundLayout {
+    Choice {
+        name: Texts.get("audio.sounds");
+        hint: ExportState.separate-files ? Texts.get("export.own_files_hint") : Texts.get("export.one_file_hint");
         options: [Texts.get("export.one_file"), Texts.get("export.own_files")];
-        separate <=> ExportState.separate-files;
-    }
-    VerticalLayout {
-        spacing: Theme.space-xs;
-        Note {
-            text: ExportState.sound-format == 0 ? Texts.get("export.mp3_hint")
-                : ExportState.sound-format == 1 ? Texts.get("export.m4a_hint")
-                : Texts.get("export.wav_hint");
-        }
-        Note {
-            text: ExportState.separate-files ? Texts.get("export.own_files_hint") : Texts.get("export.one_file_hint");
-        }
+        index: ExportState.separate-files ? 1 : 0;
+        chosen(index) => { ExportState.separate-files = index == 1; }
     }
 }
-
 /// How the next file is written, below the button that opens this.
 export component ExportOptions inherits Rectangle {
     /// The panel was closed and is about to disappear.
@@ -189,7 +163,7 @@ export component ExportOptions inherits Rectangle {
             content := VerticalLayout {
                 width: parent.visible-width;
                 padding: Theme.space-l;
-                spacing: Theme.space-m;
+                spacing: Theme.space-l;
                 alignment: start;
 
                 HorizontalLayout {
@@ -208,16 +182,14 @@ export component ExportOptions inherits Rectangle {
                         accessible-label: Texts.get("editor.new_length") + ": " + self.text;
                     }
                 }
-                VerticalLayout {
-                    spacing: Theme.space-xs;
-                    Name { text: Texts.get("export.what"); }
-                    HorizontalLayout {
-                        Segments {
-                            background: Theme.control;
-                            options: [Texts.get("export.video"), Texts.get("export.sound_only")];
-                            index: ExportState.sound-only ? 1 : 0;
-                            chosen(index) => { ExportState.sound-only = index == 1; }
-                        }
+                Entry {
+                    name: Texts.get("export.what");
+                    Segments {
+                        background: Theme.control;
+                        even: true;
+                        options: [Texts.get("export.video"), Texts.get("export.sound_only")];
+                        index: ExportState.sound-only ? 1 : 0;
+                        chosen(index) => { ExportState.sound-only = index == 1; }
                     }
                 }
                 if !ExportState.sound-only: VideoOptions { }

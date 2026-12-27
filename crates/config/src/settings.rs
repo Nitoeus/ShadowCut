@@ -60,14 +60,6 @@ pub enum Codec {
 pub struct ReplayConfig {
     pub enabled: bool,
     pub seconds: u32,
-    pub storage: StorageKind,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum StorageKind {
-    Disk,
-    Memory,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,7 +190,6 @@ impl Default for ReplayConfig {
         Self {
             enabled: false,
             seconds: 60,
-            storage: StorageKind::Disk,
         }
     }
 }
@@ -239,6 +230,14 @@ mod tests {
         assert_eq!(settings.video.fps, 144);
         assert_eq!(settings.video.bitrate_mbps, 40);
         assert_eq!(settings.audio, AudioConfig::default());
+    }
+
+    #[test]
+    fn older_settings_with_a_storage_still_load() {
+        let old = r#"{"replay": {"enabled": true, "seconds": 95, "storage": "memory"}}"#;
+        let settings: Settings = serde_json::from_str(old).unwrap();
+        assert!(settings.replay.enabled);
+        assert_eq!(settings.sanitized().replay.seconds, 95);
     }
 
     #[test]

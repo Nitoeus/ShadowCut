@@ -1,5 +1,25 @@
 # Changelog · Sürüm geçmişi
 
+## ShadowCut 1.2.0
+
+### English
+
+- **Look:** the dark theme is a neutral, nearly black gray without a blue tint
+- **Export options:** tidier, with aligned choices and shorter explanations
+- **120 FPS:** can be chosen for exports and quick cuts
+- **Replay length:** a slider from 15 seconds to 20 minutes
+- **Sharper recordings:** the settings recommend a bitrate for the chosen resolution, FPS and format
+- **Instant replay:** is always kept on the disk; the choice of memory is gone
+
+### Türkçe
+
+- **Görünüm:** koyu tema artık mavi tonu olmayan, siyaha yakın gri
+- **Dışa aktarma seçenekleri:** hizalı seçenekler ve kısa açıklamalarla daha düzenli
+- **120 FPS:** dışa aktarırken ve hızlı kesimde seçilebilir
+- **Tekrar süresi:** 15 saniyeden 20 dakikaya kadar kaydırıcıyla ayarlanır
+- **Daha net kayıt:** ayarlar; seçilen çözünürlük, FPS ve biçime göre bit hızı önerir
+- **Anlık tekrar:** her zaman diskte tutulur; bellek seçeneği kaldırıldı
+
 ## ShadowCut 1.1.0
 
 ### English

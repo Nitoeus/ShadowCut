@@ -1,0 +1,68 @@
+import { Theme } from "../theme.slint";
+import { Slider } from "slider.slint";
+
+/// Chooses a length from 15 seconds to 20 minutes. Short lengths are closer
+/// together than long ones.
+export component LengthSlider inherits HorizontalLayout {
+    in property <int> seconds;
+    in property <string> label;
+    in property <string> minutes-unit;
+    in property <string> seconds-unit;
+    in property <bool> compact;
+    /// Only when the mouse lets go, because every change starts the replay anew.
+    callback chosen(seconds: int);
+
+    property <int> last-stop: 34;
+    /// The stop below the mouse while it drags, otherwise -1.
+    property <int> dragged: -1;
+    property <int> shown: root.dragged < 0 ? root.seconds : root.length-at(root.dragged);
+
+    // Steps of 5 seconds up to a minute, then of 15, of 30, and of a minute.
+    pure function length-at(stop: int) -> int {
+        return stop <= 9 ? 15 + 5 * stop
+            : stop <= 13 ? 60 + 15 * (stop - 9)
+            : stop <= 19 ? 120 + 30 * (stop - 13)
+            : 300 + 60 * (stop - 19);
+    }
+    pure function stop-of(length: int) -> float {
+        return length <= 60 ? (length - 15) / 5
+            : length <= 120 ? 9 + (length - 60) / 15
+            : length <= 300 ? 13 + (length - 120) / 30
+            : 19 + (length - 300) / 60;
+    }
+    pure function describe(length: int) -> string {
+        return length < 60 ? length + " " + root.seconds-unit
+            : mod(length, 60) == 0 ? floor(length / 60) + " " + root.minutes-unit
+            : floor(length / 60) + " " + root.minutes-unit + " " + mod(length, 60) + " " + root.seconds-unit;
+    }
+
+    spacing: Theme.space-m;
+    Text {
+        width: 84px;
+        text: root.describe(root.shown);
+        color: Theme.text;
+        font-size: Theme.font-body;
+        font-weight: 600;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    VerticalLayout {
+        alignment: center;
+        Slider {
+            width: root.compact ? 140px : 220px;
+            large: true;
+            label: root.label + ": " + root.describe(root.shown);
+            value: root.stop-of(root.shown) / root.last-stop;
+            step: 1 / root.last-stop;
+            changed-to(at) => { root.dragged = round(at * root.last-stop); }
+            released => {
+                if (root.dragged >= 0) {
+                    if (root.shown != root.seconds) {
+                        root.chosen(root.shown);
+                    }
+                    root.dragged = -1;
+                }
+            }
+        }
+    }
+}

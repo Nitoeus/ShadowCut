@@ -21,6 +21,13 @@ pub fn connect(app: &App) {
     state.set_app_version(env!("CARGO_PKG_VERSION").into());
     state.on_choose(|id, index| with_app(|app| choose(app, id, index)));
     state.on_toggle(|id, on| with_app(|app| change(app, |settings| toggle(settings, id, on))));
+    state.on_set_replay_length(|seconds| {
+        with_app(|app| {
+            change(app, |settings| {
+                settings.replay.seconds = seconds.max(0) as u32;
+            });
+        });
+    });
     state.on_add_app(|name| {
         with_app(|app| change(app, |settings| settings.audio.apps.push(name.into())));
     });
@@ -94,8 +101,7 @@ pub fn show(app: &App) {
     state.set_fps(choice(ChoiceId::Fps));
     state.set_bitrate(choice(ChoiceId::Bitrate));
     state.set_codec(choice(ChoiceId::Codec));
-    state.set_replay_length(choice(ChoiceId::ReplayLength));
-    state.set_replay_storage(choice(ChoiceId::ReplayStorage));
+    state.set_replay_seconds(settings.replay.seconds as i32);
     state.set_microphone(choice(ChoiceId::Microphone));
     state.set_language(choice(ChoiceId::Language));
 

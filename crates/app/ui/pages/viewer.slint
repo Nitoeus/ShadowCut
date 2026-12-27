@@ -337,7 +337,7 @@ export component ViewerPage inherits Rectangle {
             width: parent.width - 2 * self.x;
             height: root.is-full ? parent.height : max(1px, controls.y - self.y - Theme.space-s);
             border-radius: root.is-full ? 0px : Theme.radius-large;
-            background: root.is-full ? #000000 : #0e1013;
+            background: root.is-full ? #000000 : #0d0d0d;
             clip: true;
 
             init => { root.measure(); }

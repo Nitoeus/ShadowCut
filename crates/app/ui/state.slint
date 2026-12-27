@@ -35,8 +35,6 @@ export enum ChoiceId {
     fps,
     bitrate,
     codec,
-    replay-length,
-    replay-storage,
     microphone,
     language,
 }
@@ -77,12 +75,11 @@ export global SettingsState {
     in property <Choice> fps;
     in property <Choice> bitrate;
     in property <Choice> codec;
-    in property <Choice> replay-length;
-    in property <Choice> replay-storage;
     in property <Choice> microphone;
     in property <Choice> language;
 
     in property <bool> replay-enabled;
+    in property <int> replay-seconds;
     in property <bool> show-cursor;
     in property <bool> autostart;
     in property <bool> notices;
@@ -113,6 +110,7 @@ export global SettingsState {
 
     callback choose(id: ChoiceId, index: int);
     callback toggle(id: ToggleId, on: bool);
+    callback set-replay-length(seconds: int);
     callback add-app(name: string);
     callback remove-app(name: string);
     callback move-track(from: int, to: int);

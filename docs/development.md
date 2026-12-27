@@ -70,8 +70,7 @@ The set of tracks is fixed when a recording starts, because MP4 cannot gain a
 track midway. Apps that open later go to the track their rule names, or to
 "system and other".
 
-Instant replay uses a ring buffer in a temporary file on disk by default. A RAM
-buffer is an option.
+Instant replay uses a ring buffer in a temporary file on disk.
 
 Recordings are written as a fragmented MP4, which stays playable after a crash.
 At the end they become a regular MP4 without copying the media: ShadowCut adds

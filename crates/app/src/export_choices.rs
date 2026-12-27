@@ -15,7 +15,7 @@ use crate::ui::{ExportState, ViewerState};
 
 /// The choices in the order of the window. The first one changes nothing.
 pub const HEIGHTS: [Option<u32>; 4] = [None, Some(1440), Some(1080), Some(720)];
-pub const RATES: [Option<u32>; 3] = [None, Some(60), Some(30)];
+pub const RATES: [Option<u32>; 4] = [None, Some(120), Some(60), Some(30)];
 const SOUND_FORMATS: [SoundFormat; 3] = [SoundFormat::Mp3, SoundFormat::M4a, SoundFormat::Wav];
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -26,12 +26,15 @@ struct Choices {
     /// Places in the lists of the window.
     size: i32,
     height: i32,
+    /// Named anew when 120 FPS moved the places of the others.
+    #[serde(rename = "rate")]
     fps: i32,
     /// Of files with nothing but sound.
     sound_format: i32,
     separate_files: bool,
     /// Those of the viewer, which cuts without the editor.
     viewer_only_copy: bool,
+    #[serde(rename = "viewer_rate")]
     viewer_fps: i32,
 }
 
