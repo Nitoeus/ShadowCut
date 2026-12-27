@@ -49,6 +49,7 @@ component ToolSlider inherits HorizontalLayout {
         text: root.value-text;
         color: Theme.text-muted;
         font-size: Theme.font-small;
+        horizontal-alignment: center;
         vertical-alignment: center;
     }
 }
@@ -58,8 +59,10 @@ component ToolGroup inherits Rectangle {
     /// Without room, only the tools themselves are left.
     in property <bool> is-narrow;
 
-    border-radius: Theme.radius + 2px;
+    border-radius: Theme.radius-group;
     background: root.is-narrow ? transparent : Theme.veil;
+    border-width: root.is-narrow ? 0px : 1px;
+    border-color: Theme.line-soft;
     HorizontalLayout {
         padding: root.is-narrow ? 0px : 2px;
         spacing: 1px;

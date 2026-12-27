@@ -12,20 +12,23 @@ export global Theme {
     out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
 
     // The dark grays are neutral, without a blue tint.
-    out property <color> background: root.dark ? #121212 : #eef1f5;
-    out property <color> chrome: root.dark ? #161616 : #e6eaf0;
-    out property <color> surface: root.dark ? #1d1d1d : #ffffff;
-    out property <color> surface-raised: root.dark ? #262626 : #ffffff;
-    out property <color> control: root.dark ? #2d2d2d : #e3e8ef;
-    out property <color> control-hover: root.dark ? #393939 : #d6dde6;
+    out property <color> background: root.dark ? #090909 : #eef1f5;
+    out property <color> chrome: root.dark ? #0d0d0d : #e6eaf0;
+    out property <color> surface: root.dark ? #121212 : #ffffff;
+    out property <color> surface-raised: root.dark ? #1a1a1a : #ffffff;
+    out property <color> control: root.dark ? #212121 : #e3e8ef;
+    out property <color> control-hover: root.dark ? #2d2d2d : #d6dde6;
     /// Groups settings on a surface, and what can be changed inside.
-    out property <color> card: root.dark ? #252525 : #f3f6fa;
-    out property <color> field: root.dark ? #333333 : #e3e8ef;
-    out property <color> field-hover: root.dark ? #404040 : #d6dde6;
+    out property <color> card: root.dark ? #1a1a1a : #f3f6fa;
+    out property <color> field: root.dark ? #252525 : #e3e8ef;
+    out property <color> field-hover: root.dark ? #323232 : #d6dde6;
     out property <color> divider: root.dark ? #ffffff12 : #00000012;
+    /// The quiet frame of a panel, and the even quieter one of a group inside it.
+    out property <color> line: root.dark ? #ffffff11 : #2a3f5a2b;
+    out property <color> line-soft: root.dark ? #ffffff0a : #2a3f5a1a;
     /// Sets something apart on any background, also on a colored one.
-    out property <color> veil: root.dark ? #ffffff10 : #0000000b;
-    out property <color> veil-hover: root.dark ? #ffffff1e : #00000016;
+    out property <color> veil: root.dark ? #ffffff10 : #2a3f5a0f;
+    out property <color> veil-hover: root.dark ? #ffffff1e : #2a3f5a1c;
     /// One layer of the soft shadow below floating surfaces.
     out property <color> shadow: root.dark ? #00000022 : #0000000c;
 
@@ -61,7 +64,7 @@ export global Theme {
     out property <color> danger-soft: root.dark ? #e04c5a2b : #c42b1c1a;
 
     /// Covers sounds that are not heard, because the picture already ended.
-    out property <color> removed: root.dark ? #1d1d1dd8 : #ffffffe0;
+    out property <color> removed: root.dark ? #121212d8 : #ffffffe0;
     out property <color> selection: root.dark ? #60cdff33 : #0067c02e;
     /// The line to which an edge of the timeline jumps.
     out property <color> guide: root.accent;
@@ -122,6 +125,8 @@ export global Theme {
     out property <length> space-l: 16px;
     out property <length> space-xl: 24px;
     out property <length> radius: 6px;
+    /// Groups inside a panel, whose own corners are rounder.
+    out property <length> radius-group: 8px;
     out property <length> radius-large: 10px;
     out property <length> control-height: 34px;
     out property <length> content-width: 760px;

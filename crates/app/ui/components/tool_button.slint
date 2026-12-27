@@ -26,7 +26,7 @@ export component ToolButton inherits Rectangle {
     opacity: root.enabled ? 1 : 0.4;
     background: touch.has-hover ? Theme.control-hover
         : root.active ? Theme.accent-soft
-        : root.filled ? Theme.control : transparent;
+        : root.filled ? Theme.veil-hover : transparent;
     animate background { duration: Theme.quick; }
 
     accessible-role: button;

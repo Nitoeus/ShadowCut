@@ -17,8 +17,10 @@ enum Pull { none, carry, sweep, nothing }
 
 /// What can be done with all marked clips.
 component MarkedBar inherits Rectangle {
-    border-radius: Theme.radius-large;
+    border-radius: Theme.radius-group;
     background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.line-soft;
 
     VerticalLayout {
         padding: Theme.space-s;
@@ -167,6 +169,8 @@ export component FilesPanel inherits Rectangle {
     changed tab => { renewal.start(); }
 
     background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
     border-radius: Theme.radius-large;
     opacity: entrance.progress;
 

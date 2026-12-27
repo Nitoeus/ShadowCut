@@ -131,6 +131,8 @@ export component SoundStrip inherits Rectangle {
 
     height: root.compact ? 3 * Theme.control-height + 2 * Theme.space-s + 2 * Theme.space-l : max(Theme.control-height, 42px) + 2 * Theme.space-l;
     background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
     border-radius: Theme.radius-large;
 
     if !root.compact: HorizontalLayout {

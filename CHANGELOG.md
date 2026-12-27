@@ -1,5 +1,17 @@
 # Changelog · Sürüm geçmişi
 
+## ShadowCut 1.3.0
+
+### English
+
+- **Look:** black panels in the dark theme, and a faint line around panels and cards in both themes
+- **Tidier:** more even spacing and alignment in the editor, the clips and the properties
+
+### Türkçe
+
+- **Görünüm:** koyu temada siyah paneller, iki temada da panellerin ve kartların çevresinde silik bir çizgi
+- **Daha düzenli:** düzenleyicide, kliplerde ve özelliklerde daha eşit boşluklar ve hizalar
+
 ## ShadowCut 1.2.0
 
 ### English

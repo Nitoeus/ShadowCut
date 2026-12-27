@@ -62,8 +62,8 @@ component FolderTile inherits Rectangle {
     width: ClipDrag.tile-width;
     height: ClipDrag.tile-height;
     border-radius: Theme.radius-large;
-    border-width: focus.has-focus || root.selected || root.is-target || root.marked ? 2px : 0px;
-    border-color: focus.has-focus ? Theme.focus : Theme.accent;
+    border-width: focus.has-focus || root.selected || root.is-target || root.marked ? 2px : root.has-cover ? 0px : 1px;
+    border-color: focus.has-focus ? Theme.focus : root.selected || root.is-target || root.marked ? Theme.accent : Theme.line;
     background: root.is-target || root.marked ? Theme.accent-soft : root.is-lit ? Theme.control : Theme.surface;
     clip: true;
     animate background { duration: Theme.quick; }

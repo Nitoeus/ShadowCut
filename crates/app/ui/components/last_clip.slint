@@ -17,6 +17,8 @@ export component LastClip inherits Rectangle {
     height: max(root.picture-width * 9 / 16, texts.preferred-height) + 2 * Theme.space-m;
     border-radius: Theme.radius-large;
     background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
 
     // Only what the buttons and the picture did not want.
     around := TouchArea {

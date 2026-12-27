@@ -62,6 +62,8 @@ component ClipGrid inherits ListView {
 }
 
 component KindChoice inherits Segments {
+    border-width: 1px;
+    border-color: Theme.line;
     options: [Texts.get("clips.any"), Texts.get("clips.replays"), Texts.get("clips.recordings"), Texts.get("clips.cuts"), Texts.get("clips.favourites")];
     index: ClipsState.kind;
     chosen(index) => {
@@ -218,7 +220,7 @@ export component ClipsPage inherits Rectangle {
         }
 
         VerticalLayout {
-            padding-top: Theme.space-s;
+            padding-top: Theme.space-l;
             spacing: Theme.space-m;
 
             VerticalLayout {

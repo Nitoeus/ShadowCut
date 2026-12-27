@@ -117,6 +117,8 @@ export component PropertiesPanel inherits Rectangle {
     changed selected-zoom => { root.shows-chosen-zoom = true; }
 
     background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
     border-radius: Theme.radius-large;
     opacity: entrance.progress;
 
@@ -127,11 +129,13 @@ export component PropertiesPanel inherits Rectangle {
     }
     VerticalLayout {
         padding: Theme.space-s;
+        // The scroll bar is next to the groups, not on them.
+        padding-right: 0px;
         spacing: Theme.space-xs;
         HorizontalLayout {
             height: Theme.control-height;
             padding-left: Theme.space-xs;
-            padding-right: Theme.space-xs;
+            padding-right: Theme.space-m;
             spacing: Theme.space-s;
             Text {
                 text: Texts.get("setting.title");
@@ -194,7 +198,8 @@ export component PropertiesPanel inherits Rectangle {
             content-width: self.visible-width;
             content-height: modules.preferred-height;
             modules := VerticalLayout {
-                width: scroll.visible-width;
+                x: 0;
+                width: scroll.visible-width - Theme.space-s - 2px;
                 spacing: Theme.space-s;
                 alignment: start;
                 // A chosen zoom comes first, so it is visible at once.

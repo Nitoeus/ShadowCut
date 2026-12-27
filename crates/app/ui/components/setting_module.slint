@@ -12,13 +12,15 @@ export component Module inherits Rectangle {
     in property <bool> open;
     callback toggled();
 
-    border-radius: Theme.radius-large;
+    border-radius: Theme.radius-group;
     background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.line-soft;
 
     VerticalLayout {
         header := Rectangle {
             height: 46px;
-            border-radius: Theme.radius-large;
+            border-radius: Theme.radius-group;
             border-width: focus.has-focus ? 2px : 0px;
             border-color: Theme.focus;
             background: touch.has-hover ? Theme.veil : transparent;
@@ -47,7 +49,7 @@ export component Module inherits Rectangle {
                 }
             }
             HorizontalLayout {
-                padding-left: 9px;
+                padding-left: Theme.space-m;
                 padding-right: Theme.space-m;
                 spacing: 10px;
                 VerticalLayout {

@@ -177,7 +177,8 @@ export component Timeline inherits Rectangle {
                 Rectangle {
                     width: root.labels-width;
                     Text {
-                        x: Theme.space-l;
+                        // Below each other with the names of the sounds.
+                        x: 2 * Theme.space-l;
                         y: Rows.ruler;
                         width: parent.width - self.x;
                         height: Rows.video;

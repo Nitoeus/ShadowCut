@@ -119,6 +119,8 @@ component ViewerControls inherits Rectangle {
     height: ViewerState.controls-height;
     border-radius: Theme.radius-large;
     background: ViewerState.is-full-screen ? Theme.surface.with-alpha(0.94) : Theme.surface;
+    border-width: 1px;
+    border-color: Theme.line;
 
     // Clicks between the buttons do not reach the picture.
     area := TouchArea { }
@@ -338,6 +340,8 @@ export component ViewerPage inherits Rectangle {
             height: root.is-full ? parent.height : max(1px, controls.y - self.y - Theme.space-s);
             border-radius: root.is-full ? 0px : Theme.radius-large;
             background: root.is-full ? #000000 : #0d0d0d;
+            border-width: root.is-full ? 0px : 1px;
+            border-color: Theme.line;
             clip: true;
 
             init => { root.measure(); }

@@ -301,10 +301,13 @@ export component EditorPage inherits Rectangle {
 
                     vertical-stretch: 0;
                     background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.line;
                     border-radius: Theme.radius-large;
                     VerticalLayout {
                         padding: Theme.space-m;
                         padding-top: Theme.space-s;
+                        padding-bottom: Theme.space-s;
                         spacing: Theme.space-s;
                         TimelineTools { has-sliders: !root.has-properties; }
                         timeline := Timeline {

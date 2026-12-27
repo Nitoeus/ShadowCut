@@ -51,6 +51,14 @@ export component Slider inherits Rectangle {
     accessible-action-decrement => { root.nudge(-1); }
     forward-focus: focus;
 
+    // Keeps the pale and the dark end of a scale visible on every surface.
+    if root.has-scale: Rectangle {
+        x: root.knob / 2 - 1px;
+        width: root.track + 2px;
+        height: root.large ? 6px : 5px;
+        border-radius: self.height / 2;
+        background: Theme.control-hover;
+    }
     Rectangle {
         x: root.knob / 2;
         width: root.track;
