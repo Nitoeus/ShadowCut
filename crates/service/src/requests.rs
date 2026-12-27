@@ -3,9 +3,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
-use shadowcut_audio::list_audio_apps;
+use shadowcut_audio::{list_audio_apps, list_microphones};
 use shadowcut_capture::Display;
-use shadowcut_config::Settings;
+use shadowcut_config::{MicrophoneDevice, Settings};
 use shadowcut_input::{HotkeyListener, KeyChange, record_hotkey};
 use shadowcut_protocol::{DisplayInfo, Request, Response};
 
@@ -109,6 +109,7 @@ impl Service {
             Request::StopRecording => controller.stop_recording().map(|()| Response::Done)?,
             Request::SaveReplay => controller.save_replay().map(|()| Response::Done)?,
             Request::Displays => Response::Displays(displays()?),
+            Request::Microphones => Response::Microphones(microphones()?),
             Request::Apps => Response::Apps(app_names()?),
             Request::RecordHotkey => {
                 // The current hotkeys must not act while a new one is chosen.
@@ -149,6 +150,16 @@ fn displays() -> Result<Vec<DisplayInfo>> {
             width: display.width,
             height: display.height,
             refresh_hz: display.refresh_hz,
+        })
+        .collect())
+}
+
+fn microphones() -> Result<Vec<MicrophoneDevice>> {
+    Ok(list_microphones()?
+        .into_iter()
+        .map(|microphone| MicrophoneDevice {
+            id: microphone.id,
+            name: microphone.name,
         })
         .collect())
 }

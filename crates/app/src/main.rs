@@ -27,6 +27,7 @@ mod folder_selection;
 mod icon_color;
 mod live_preview;
 mod look;
+mod microphones;
 mod online_covers;
 mod pinned_folders;
 mod preview_sound;

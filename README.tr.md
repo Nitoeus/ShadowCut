@@ -40,7 +40,7 @@ Bir tuşla kayda başlayın ya da anlık tekrar son anları hazır tutsun, olan 
 
 Oyun, Discord ya da başka bir uygulama, sistemin geri kalanı ve mikrofonunuz ayrı ayrı kaydedilir. Oyunun sesini kaybetmeden arkadaşlarınızı sonradan susturabilirsiniz. İlk izde bütün sesler birliktedir, böylece her oynatıcı ve site hepsini çalar.
 
-Mikrofon hep açık olabilir, tuşla açılıp kapanabilir ya da yalnızca tuş basılıyken açılabilir.
+Hangi mikrofonun kaydedileceğini seçebilirsiniz. Mikrofon hep açık olabilir, tuşla açılıp kapanabilir ya da yalnızca tuş basılıyken açılabilir.
 
 <p align="center">
   <picture>

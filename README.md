@@ -40,7 +40,7 @@ A small service does the work, so the window can stay closed while you play. A m
 
 The game, Discord or any other app, the rest of the system and your microphone are recorded separately. Mute your friends later without losing the game. The first track has everything together, so every player and website plays all of it.
 
-The microphone is open always, with a key, or only while a key is held.
+Choose which microphone is recorded. It is open always, with a key, or only while a key is held.
 
 <p align="center">
   <picture>

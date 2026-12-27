@@ -65,12 +65,20 @@ fn audio_tracks(settings: &Settings, gate: &MicrophoneGate) -> Vec<AudioTrack> {
                 ),
                 TrackId::Microphone => (
                     texts.get("audio.microphone"),
-                    TrackSource::Microphone(gate.clone()),
+                    TrackSource::Microphone {
+                        id: microphone_id(settings).map(str::to_owned),
+                        gate: gate.clone(),
+                    },
                 ),
             };
             AudioTrack { name, source }
         })
         .collect()
+}
+
+fn microphone_id(settings: &Settings) -> Option<&str> {
+    let device = settings.audio.microphone_device.as_ref()?;
+    Some(&device.id)
 }
 
 /// The tracks that are turned on, in the order of the file.
@@ -95,15 +103,19 @@ fn output_size((width, height): (u32, u32), wanted: Option<u32>) -> (u32, u32) {
 
 /// Whether new settings need a new session to take effect.
 pub fn needs_restart(old: &Settings, new: &Settings) -> bool {
+    let has_microphone = new.audio.microphone != MicrophoneMode::Off;
     let names = |settings: &Settings| Language::choose(settings.language.as_deref());
     old.video != new.video
         || old.replay != new.replay
         || recorded_tracks(old) != recorded_tracks(new)
+        || (has_microphone && microphone_id(old) != microphone_id(new))
         || names(old) != names(new)
 }
 
 #[cfg(test)]
 mod tests {
+    use shadowcut_config::MicrophoneDevice;
+
     use super::*;
 
     #[test]
@@ -162,5 +174,19 @@ mod tests {
         old = new.clone();
         new.video.fps = 144;
         assert!(needs_restart(&old, &new));
+    }
+
+    #[test]
+    fn another_microphone_matters_only_while_it_is_recorded() {
+        let mut old = Settings::default();
+        let mut new = old.clone();
+        new.audio.microphone_device = Some(MicrophoneDevice {
+            id: "a".to_owned(),
+            name: "Headset".to_owned(),
+        });
+        assert!(needs_restart(&old, &new));
+        old.audio.microphone = MicrophoneMode::Off;
+        new.audio.microphone = MicrophoneMode::Off;
+        assert!(!needs_restart(&old, &new));
     }
 }

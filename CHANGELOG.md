@@ -1,5 +1,17 @@
 # Changelog · Sürüm geçmişi
 
+## ShadowCut 1.4.0
+
+### English
+
+- **Microphone:** the sound settings let you choose which one is recorded; while it is not connected, the Windows default is used
+- **Look:** the background of the dark theme is a little lighter behind the black panels
+
+### Türkçe
+
+- **Mikrofon:** ses ayarlarında hangisinin kaydedileceği seçilir; bağlı değilken Windows varsayılanı kullanılır
+- **Görünüm:** koyu temada siyah panellerin arkasındaki zemin biraz daha açık
+
 ## ShadowCut 1.3.0
 
 ### English

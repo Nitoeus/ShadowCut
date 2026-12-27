@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use shadowcut_config::{Hotkey, Settings};
+use shadowcut_config::{Hotkey, MicrophoneDevice, Settings};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -13,6 +13,8 @@ pub enum Request {
     StopRecording,
     SaveReplay,
     Displays,
+    /// The microphones that are connected now.
+    Microphones,
     /// Names of the programs that currently have a sound output.
     Apps,
     /// Waits for the user to press a key.
@@ -29,6 +31,7 @@ pub enum Response {
     Status(Status),
     Settings(Box<Settings>),
     Displays(Vec<DisplayInfo>),
+    Microphones(Vec<MicrophoneDevice>),
     Apps(Vec<String>),
     /// Empty if the user cancelled.
     Hotkey(Option<Hotkey>),

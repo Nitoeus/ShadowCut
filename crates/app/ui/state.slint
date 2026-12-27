@@ -36,6 +36,7 @@ export enum ChoiceId {
     bitrate,
     codec,
     microphone,
+    microphone-device,
     language,
 }
 
@@ -76,6 +77,9 @@ export global SettingsState {
     in property <Choice> bitrate;
     in property <Choice> codec;
     in property <Choice> microphone;
+    in property <Choice> microphone-device;
+    /// The chosen one is not connected.
+    in property <bool> microphone-missing;
     in property <Choice> language;
 
     in property <bool> replay-enabled;
@@ -115,6 +119,7 @@ export global SettingsState {
     callback remove-app(name: string);
     callback move-track(from: int, to: int);
     callback find-apps();
+    callback find-microphones();
     callback change-hotkey(id: HotkeyId);
     callback clear-hotkey(id: HotkeyId);
     callback change-folder();

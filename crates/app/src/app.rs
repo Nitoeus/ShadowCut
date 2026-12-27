@@ -3,7 +3,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use anyhow::Result;
-use shadowcut_config::{Settings, SettingsStore};
+use shadowcut_config::{MicrophoneDevice, Settings, SettingsStore};
 use shadowcut_i18n::{Language, Texts};
 use shadowcut_platform::app_name;
 use shadowcut_protocol::{DisplayInfo, NoticeKind, Request, Response, Status};
@@ -21,6 +21,7 @@ use crate::export_choices;
 use crate::folder_selection;
 use crate::live_preview::{self, LivePreviews};
 use crate::look;
+use crate::microphones;
 use crate::preview_sound::{self, PreviewSoundStore};
 use crate::service::{self, ServiceLink};
 use crate::settings_page;
@@ -43,6 +44,8 @@ pub struct App {
     pub service: ServiceLink,
     pub settings: RefCell<Settings>,
     pub displays: RefCell<Vec<DisplayInfo>>,
+    /// The connected ones, once the service has listed them.
+    pub microphones: RefCell<Option<Vec<MicrophoneDevice>>>,
     pub clips: ClipsPage,
     pub editor: EditorPage,
     pub viewer: Viewer,
@@ -80,6 +83,7 @@ pub fn run() -> Result<()> {
         texts: RefCell::new(Rc::new(texts_for(&settings))),
         settings: RefCell::new(settings),
         displays: RefCell::default(),
+        microphones: RefCell::default(),
         clips: ClipsPage::default(),
         editor: EditorPage::default(),
         viewer: Viewer::default(),
@@ -183,7 +187,9 @@ impl App {
                     }
                 });
             }
-            if page != Page::Settings {
+            if page == Page::Settings {
+                with_app(microphones::find);
+            } else {
                 with_app(clips_page::refresh);
             }
             if page == Page::Record {

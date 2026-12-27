@@ -1,4 +1,4 @@
-use shadowcut_config::{Codec, MicrophoneMode, Settings};
+use shadowcut_config::{Codec, MicrophoneDevice, Settings};
 use shadowcut_i18n::{Language, Texts};
 use shadowcut_protocol::DisplayInfo;
 
@@ -19,6 +19,8 @@ pub struct Entry {
 pub struct Choices<'a> {
     pub settings: &'a Settings,
     pub displays: &'a [DisplayInfo],
+    /// Empty until they are known.
+    pub microphones: Option<&'a [MicrophoneDevice]>,
     pub texts: &'a Texts,
 }
 
@@ -33,12 +35,8 @@ impl Choices<'_> {
                 self.text("video.h264", |settings| settings.video.codec = Codec::H264),
                 self.text("video.hevc", |settings| settings.video.codec = Codec::Hevc),
             ],
-            ChoiceId::Microphone => vec![
-                self.microphone("microphone.off", MicrophoneMode::Off),
-                self.microphone("microphone.always_on", MicrophoneMode::AlwaysOn),
-                self.microphone("microphone.push_to_talk", MicrophoneMode::PushToTalk),
-                self.microphone("microphone.toggle", MicrophoneMode::Toggle),
-            ],
+            ChoiceId::Microphone => self.microphone_modes(),
+            ChoiceId::MicrophoneDevice => self.microphone_devices(),
             ChoiceId::Language => self.languages(),
         }
     }
@@ -172,10 +170,6 @@ impl Choices<'_> {
         std::iter::once(system).chain(others).collect()
     }
 
-    fn microphone(&self, key: &str, mode: MicrophoneMode) -> Entry {
-        self.text(key, |settings| settings.audio.microphone = mode)
-    }
-
     fn numbers(
         &self,
         common: &[u32],
@@ -189,11 +183,11 @@ impl Choices<'_> {
             .collect()
     }
 
-    fn text(&self, key: &str, change: impl FnOnce(&mut Settings)) -> Entry {
+    pub fn text(&self, key: &str, change: impl FnOnce(&mut Settings)) -> Entry {
         self.entry(self.texts.get(key), change)
     }
 
-    fn entry(&self, label: String, change: impl FnOnce(&mut Settings)) -> Entry {
+    pub fn entry(&self, label: String, change: impl FnOnce(&mut Settings)) -> Entry {
         let mut settings = self.settings.clone();
         change(&mut settings);
         Entry { label, settings }
@@ -231,6 +225,7 @@ mod tests {
         let choices = Choices {
             settings,
             displays: &[display()],
+            microphones: None,
             texts: &Texts::new(Language::English),
         };
         let entries = choices.entries(id);
@@ -291,6 +286,7 @@ mod tests {
             ChoiceId::Bitrate,
             ChoiceId::Codec,
             ChoiceId::Microphone,
+            ChoiceId::MicrophoneDevice,
             ChoiceId::Language,
         ] {
             assert!(labels(&Settings::default(), id).1.is_some(), "{id:?}");

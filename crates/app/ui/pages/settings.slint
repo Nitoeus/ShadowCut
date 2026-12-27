@@ -16,11 +16,15 @@ import { UpdateCard } from "../components/update_card.slint";
 component ChoiceRow inherits SettingRow {
     in property <ChoiceId> id;
     in property <Choice> choice;
+    in property <length> choice-width: 230px;
+    callback opened();
 
     Dropdown {
+        width: root.choice-width;
         label: root.title;
         options: root.choice.options;
         index: root.choice.index;
+        opened => { root.opened(); }
         chosen(index) => { SettingsState.choose(root.id, index); }
     }
 }
@@ -117,7 +121,21 @@ component QualityCard inherits Card {
 
 component MicrophoneCard inherits Card {
     title: Texts.get("audio.microphone");
+    property <length> card-width: self.width;
 
+    ChoiceRow {
+        title: Texts.get("audio.microphone_device");
+        hint: SettingsState.microphone-missing ? Texts.get("microphone.missing")
+            : AppState.recording ? Texts.get("settings.after_recording")
+            : "";
+        icon: @image-url("../icons/microphone.svg");
+        id: ChoiceId.microphone-device;
+        choice: SettingsState.microphone-device;
+        // Names of devices are long.
+        choice-width: root.card-width < 600px ? 230px : 320px;
+        opened => { SettingsState.find-microphones(); }
+    }
+    Divider { }
     ChoiceRow {
         title: Texts.get("audio.microphone_when");
         icon: @image-url("../icons/microphone.svg");

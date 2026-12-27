@@ -74,7 +74,7 @@ pub fn check_separation() -> Result<()> {
 fn check_microphone() {
     let received = Arc::new(AtomicU64::new(0));
     let counter = Arc::clone(&received);
-    let stream = AudioStream::start(AudioSource::Microphone, move |chunk| {
+    let stream = AudioStream::start(AudioSource::Microphone { id: None }, move |chunk| {
         counter.fetch_add(chunk.samples.len() as u64, Ordering::Relaxed);
     });
     match stream {

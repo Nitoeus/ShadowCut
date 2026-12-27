@@ -26,10 +26,15 @@ const BUFFER_DURATION: Duration = Duration::from_millis(400);
 /// Longest wait for a packet before checking whether to stop.
 const WAIT_LIMIT_MS: u32 = 100;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AudioSource {
-    App { process_id: u32 },
-    Microphone,
+    App {
+        process_id: u32,
+    },
+    /// The one with this id, or the default one of Windows.
+    Microphone {
+        id: Option<String>,
+    },
 }
 
 /// Interleaved stereo samples.
@@ -105,8 +110,8 @@ impl Capture {
             AudioSource::App { process_id } => {
                 (process_client(process_id)?, AUDCLNT_STREAMFLAGS_LOOPBACK)
             }
-            AudioSource::Microphone => (
-                microphone_client()?,
+            AudioSource::Microphone { id } => (
+                microphone_client(id.as_deref())?,
                 AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
             ),
         };

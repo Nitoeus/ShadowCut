@@ -70,8 +70,18 @@ pub struct AudioConfig {
     /// Records everything else together on one more track.
     pub others: bool,
     pub microphone: MicrophoneMode,
+    /// Records the default one of Windows if empty or not connected.
+    pub microphone_device: Option<MicrophoneDevice>,
     /// The order the user chose. See [`AudioConfig::tracks`].
     pub order: Vec<TrackId>,
+}
+
+/// A microphone, with its name for when it is not connected.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MicrophoneDevice {
+    /// Identifies it for Windows.
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -200,6 +210,7 @@ impl Default for AudioConfig {
             apps: vec!["Discord".to_owned()],
             others: true,
             microphone: MicrophoneMode::PushToTalk,
+            microphone_device: None,
             order: Vec::new(),
         }
     }
@@ -257,7 +268,11 @@ mod tests {
 
     #[test]
     fn survives_a_round_trip() {
-        let settings = Settings::default();
+        let mut settings = Settings::default();
+        settings.audio.microphone_device = Some(MicrophoneDevice {
+            id: "{0.0.1.00000000}.{a}".to_owned(),
+            name: "Headset".to_owned(),
+        });
         let text = serde_json::to_string(&settings).unwrap();
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), settings);
     }

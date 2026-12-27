@@ -11,6 +11,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::app::{App, in_window, with_app};
 use crate::app_colors;
 use crate::choices::{Choices, Entry};
+use crate::microphones;
 use crate::service;
 use crate::shell;
 use crate::sound_look::brand;
@@ -46,6 +47,7 @@ pub fn connect(app: &App) {
         });
     });
     state.on_find_apps(|| with_app(find_apps));
+    state.on_find_microphones(|| with_app(microphones::find));
     state.on_change_hotkey(|id| with_app(|app| record_hotkey(app, id)));
     state.on_clear_hotkey(|id| {
         with_app(|app| change(app, |settings| set_hotkey(&mut settings.hotkeys, id, None)));
@@ -76,6 +78,7 @@ pub fn load(app: &App) {
             learn_colors(app);
         }
     });
+    microphones::find(app);
     find_apps(app);
 }
 
@@ -89,10 +92,12 @@ pub fn show(app: &App) {
     let state = app.ui.global::<SettingsState>();
     let settings = app.settings.borrow();
     let displays = app.displays.borrow();
+    let microphones = app.microphones.borrow();
     let texts = app.texts();
     let choices = Choices {
         settings: &settings,
         displays: &displays,
+        microphones: microphones.as_deref(),
         texts: &texts,
     };
     let choice = |id| view(&choices.entries(id), &settings);
@@ -103,6 +108,8 @@ pub fn show(app: &App) {
     state.set_codec(choice(ChoiceId::Codec));
     state.set_replay_seconds(settings.replay.seconds as i32);
     state.set_microphone(choice(ChoiceId::Microphone));
+    state.set_microphone_device(choice(ChoiceId::MicrophoneDevice));
+    state.set_microphone_missing(choices.is_microphone_missing());
     state.set_language(choice(ChoiceId::Language));
 
     state.set_replay_enabled(settings.replay.enabled);
@@ -229,9 +236,11 @@ fn change(app: &App, change: impl FnOnce(&mut Settings)) {
 
 fn choose(app: &App, id: ChoiceId, index: i32) {
     let entry = {
+        let microphones = app.microphones.borrow();
         let choices = Choices {
             settings: &app.settings.borrow(),
             displays: &app.displays.borrow(),
+            microphones: microphones.as_deref(),
             texts: &app.texts(),
         };
         choices.entries(id).into_iter().nth(index as usize)

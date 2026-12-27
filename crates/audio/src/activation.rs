@@ -6,20 +6,20 @@ use shadowcut_platform::During;
 use windows::Win32::Media::Audio::{
     AUDIOCLIENT_ACTIVATION_PARAMS, AUDIOCLIENT_ACTIVATION_PARAMS_0,
     AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK, AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS,
-    ActivateAudioInterfaceAsync, EDataFlow, IActivateAudioInterfaceAsyncOperation,
+    ActivateAudioInterfaceAsync, IActivateAudioInterfaceAsyncOperation,
     IActivateAudioInterfaceCompletionHandler, IActivateAudioInterfaceCompletionHandler_Impl,
-    IAudioClient, IMMDeviceEnumerator, MMDeviceEnumerator,
-    PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE, VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
-    eCapture, eConsole, eRender,
+    IAudioClient, IMMDevice, PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE,
+    VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, eCapture, eConsole, eRender,
 };
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVARIANT, PROPVARIANT_0, PROPVARIANT_0_0, PROPVARIANT_0_0_0,
 };
-use windows::Win32::System::Com::{BLOB, CLSCTX_ALL, CoCreateInstance};
+use windows::Win32::System::Com::{BLOB, CLSCTX_ALL};
 use windows::Win32::System::Variant::VT_BLOB;
-use windows::core::{HRESULT, IUnknown, Interface, Ref, implement};
+use windows::core::{HRESULT, HSTRING, IUnknown, Interface, Ref, implement};
 
 use crate::error::{AudioError, Result};
+use crate::microphones::enumerator;
 
 const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -60,22 +60,25 @@ pub(crate) fn process_client(process_id: u32) -> Result<IAudioClient> {
     Ok(client.cast().during("use the application's sound")?)
 }
 
-/// Opens the default microphone.
-pub(crate) fn microphone_client() -> Result<IAudioClient> {
-    default_client(eCapture, "open the microphone")
+/// Opens the microphone with this id, or the default one.
+pub(crate) fn microphone_client(id: Option<&str>) -> Result<IAudioClient> {
+    let devices = enumerator()?;
+    let device = match id {
+        Some(id) => unsafe { devices.GetDevice(&HSTRING::from(id)) },
+        None => unsafe { devices.GetDefaultAudioEndpoint(eCapture, eConsole) },
+    };
+    client(device, "open the microphone")
 }
 
 /// Opens the default speakers or headphones.
 pub(crate) fn speaker_client() -> Result<IAudioClient> {
-    default_client(eRender, "open the sound output")
+    let device = unsafe { enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole) };
+    client(device, "open the sound output")
 }
 
-fn default_client(direction: EDataFlow, action: &'static str) -> Result<IAudioClient> {
-    let devices: IMMDeviceEnumerator =
-        unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
-            .during("list audio devices")?;
-    let device = unsafe { devices.GetDefaultAudioEndpoint(direction, eConsole) }.during(action)?;
-    Ok(unsafe { device.Activate(CLSCTX_ALL, None) }.during(action)?)
+fn client(device: windows::core::Result<IMMDevice>, action: &'static str) -> Result<IAudioClient> {
+    let client = device.and_then(|device| unsafe { device.Activate(CLSCTX_ALL, None) });
+    Ok(client.during(action)?)
 }
 
 /// Wraps the parameters without copying, so they must outlive the variant.
