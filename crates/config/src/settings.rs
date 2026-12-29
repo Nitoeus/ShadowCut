@@ -1,7 +1,7 @@
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use shadowcut_platform::{app_name, videos_folder};
 
 use crate::tracks::TrackId;
@@ -105,7 +105,9 @@ pub enum MicrophoneMode {
 pub struct HotkeyConfig {
     pub record: Option<Hotkey>,
     pub save_replay: Option<Hotkey>,
-    pub microphone: Option<Hotkey>,
+    /// Each of them opens the microphone. Older versions wrote a single one.
+    #[serde(deserialize_with = "one_or_many")]
+    pub microphone: Vec<Hotkey>,
     /// Marks a moment of the running recording.
     pub mark: Option<Hotkey>,
 }
@@ -114,12 +116,15 @@ impl HotkeyConfig {
     /// Settings of older versions have no key for marks, and its default may
     /// already do something else.
     fn free_mark(&mut self) {
-        let used = [self.record, self.save_replay, self.microphone];
-        if self.mark.is_some() && used.contains(&self.mark) {
+        let is_used = |key: &Option<Hotkey>| {
+            [self.record, self.save_replay].contains(key)
+                || key.is_some_and(|key| self.microphone.contains(&key))
+        };
+        if self.mark.is_some() && is_used(&self.mark) {
             self.mark = [F6, F5, F11]
                 .map(|key| Some(with_alt(key)))
                 .into_iter()
-                .find(|key| !used.contains(key))
+                .find(|key| !is_used(key))
                 .flatten();
         }
     }
@@ -136,6 +141,20 @@ pub struct Hotkey {
     pub alt: bool,
     #[serde(default)]
     pub shift: bool,
+}
+
+fn one_or_many<'de, D: Deserializer<'de>>(source: D) -> Result<Vec<Hotkey>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Keys {
+        Many(Vec<Hotkey>),
+        One(Hotkey),
+    }
+    Ok(match Option::<Keys>::deserialize(source)? {
+        Some(Keys::Many(keys)) => keys,
+        Some(Keys::One(key)) => vec![key],
+        None => Vec::new(),
+    })
 }
 
 fn with_alt(key: u16) -> Hotkey {
@@ -250,10 +269,10 @@ impl Default for HotkeyConfig {
         Self {
             record: Some(with_alt(F7)),
             save_replay: Some(with_alt(F8)),
-            microphone: Some(Hotkey {
+            microphone: vec![Hotkey {
                 key: RIGHT_CTRL,
                 ..Hotkey::default()
-            }),
+            }],
             mark: Some(with_alt(F6)),
         }
     }
@@ -305,8 +324,23 @@ mod tests {
     }
 
     #[test]
+    fn a_single_key_for_talking_still_loads() {
+        let load = |keys: &str| {
+            let text = format!(r#"{{"hotkeys": {{"microphone": {keys}}}}}"#);
+            let settings: Settings = serde_json::from_str(&text).unwrap();
+            let keys = settings.hotkeys.microphone.into_iter();
+            keys.map(|hotkey| hotkey.key).collect::<Vec<_>>()
+        };
+        assert_eq!(load(r#"{"key": 163, "ctrl": false}"#), [163]);
+        assert_eq!(load(r#"[{"key": 163}, {"key": 5}]"#), [163, 5]);
+        assert!(load("null").is_empty());
+        assert_eq!(Settings::default().hotkeys.microphone[0].key, RIGHT_CTRL);
+    }
+
+    #[test]
     fn survives_a_round_trip() {
         let mut settings = Settings::default();
+        settings.hotkeys.microphone.push(with_alt(F5));
         settings.audio.microphone_device = Some(MicrophoneDevice {
             id: "{0.0.1.00000000}.{a}".to_owned(),
             name: "Headset".to_owned(),

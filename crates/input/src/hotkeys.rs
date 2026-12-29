@@ -25,19 +25,17 @@ pub struct HotkeyListener<T> {
     thread: Option<JoinHandle<()>>,
 }
 
-impl<T: Copy + Send + 'static> HotkeyListener<T> {
+impl<T: Copy + PartialEq + Send + 'static> HotkeyListener<T> {
     pub fn start(mut on_change: impl FnMut(T, KeyChange) + Send + 'static) -> Self {
         let watched = Arc::new(Mutex::new(Vec::<Watched<T>>::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let (shared, stopped) = (Arc::clone(&watched), Arc::clone(&stop));
         let thread = std::thread::spawn(move || {
             while !stopped.load(Ordering::Relaxed) {
-                let changes: Vec<_> = shared
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .iter_mut()
-                    .filter_map(|watched| Some((watched.action, watched.update(&Keyboard)?)))
-                    .collect();
+                let changes = update_all(
+                    &mut shared.lock().unwrap_or_else(PoisonError::into_inner),
+                    &Keyboard,
+                );
                 for (action, change) in changes {
                     on_change(action, change);
                 }
@@ -75,6 +73,24 @@ impl<T> Drop for HotkeyListener<T> {
             let _ = thread.join();
         }
     }
+}
+
+/// Several hotkeys may do the same. It only ends when none of them is held.
+fn update_all<T: Copy + PartialEq>(
+    watched: &mut [Watched<T>],
+    keys: &impl KeyState,
+) -> Vec<(T, KeyChange)> {
+    let mut changes: Vec<_> = watched
+        .iter_mut()
+        .filter_map(|watched| Some((watched.action, watched.update(keys)?)))
+        .collect();
+    changes.retain(|(action, change)| {
+        *change == KeyChange::Pressed
+            || !watched
+                .iter()
+                .any(|other| other.is_active && other.action == *action)
+    });
+    changes
 }
 
 struct Watched<T> {
@@ -156,6 +172,25 @@ mod tests {
     fn needs_exactly_the_chosen_modifiers() {
         let steps: [&[u16]; 4] = [&[F8], &[], &[ALT, SHIFT, F8], &[]];
         assert_eq!(changes(&mut watched(false), &steps), [None; 4]);
+    }
+
+    #[test]
+    fn the_last_of_several_keys_ends_it() {
+        const V: u16 = 0x56;
+        let mut both = [watched(true), watched(true)];
+        both[1].hotkey.key = V;
+        let steps: [&[u16]; 5] = [&[F8], &[F8, V], &[V], &[], &[V]];
+        let changes = steps.map(|held| update_all(&mut both, &Held(held.to_vec())));
+        assert_eq!(
+            changes,
+            [
+                vec![((), KeyChange::Pressed)],
+                vec![((), KeyChange::Pressed)],
+                vec![],
+                vec![((), KeyChange::Released)],
+                vec![((), KeyChange::Pressed)],
+            ]
+        );
     }
 
     #[test]

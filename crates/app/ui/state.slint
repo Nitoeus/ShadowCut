@@ -108,7 +108,10 @@ export global SettingsState {
 
     in property <string> record-hotkey;
     in property <string> replay-hotkey;
+    /// The first key for talking, and how many more there are.
     in property <string> microphone-hotkey;
+    /// All keys for talking.
+    in property <[string]> talk-keys;
     in property <string> mark-hotkey;
     in property <bool> microphone-uses-key;
     /// The hotkey that waits for a key press.
@@ -126,6 +129,7 @@ export global SettingsState {
     callback find-microphones();
     callback change-hotkey(id: HotkeyId);
     callback clear-hotkey(id: HotkeyId);
+    callback remove-talk-key(index: int);
     callback change-folder();
     callback quit-everything();
 }

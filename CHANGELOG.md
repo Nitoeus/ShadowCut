@@ -1,5 +1,15 @@
 # Changelog · Sürüm geçmişi
 
+## ShadowCut 1.5.1
+
+### English
+
+- **Keys for talking:** the microphone can have several keys or mouse buttons, and any of them works
+
+### Türkçe
+
+- **Konuşma tuşları:** mikrofona birden çok tuş veya fare düğmesi eklenebilir, herhangi biri yeter
+
 ## ShadowCut 1.5.0
 
 ### English

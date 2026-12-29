@@ -64,6 +64,42 @@ component HotkeyRow inherits SettingRow {
     }
 }
 
+/// All keys for talking below each other, because any of them works.
+component TalkKeysRow inherits SettingRow {
+    property <bool> waiting: SettingsState.waiting == HotkeyId.microphone;
+
+    hint: Texts.get("audio.microphone_key_hint");
+    VerticalLayout {
+        spacing: Theme.space-xs;
+        for key[i] in SettingsState.talk-keys: HorizontalLayout {
+            alignment: end;
+            spacing: Theme.space-s;
+            KeyLabel { text: key; }
+            AppButton {
+                enabled: SettingsState.waiting == HotkeyId.none;
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/close.svg");
+                label: key + ": " + Texts.get("audio.remove");
+                clicked => { SettingsState.remove-talk-key(i); }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            if root.waiting: KeyLabel {
+                text: Texts.get("settings.hotkey_press");
+                highlighted: true;
+            }
+            if !root.waiting: AppButton {
+                enabled: SettingsState.waiting == HotkeyId.none;
+                icon: @image-url("../icons/add.svg");
+                text: Texts.get("settings.hotkey_add");
+                label: root.title + ": " + self.text;
+                clicked => { SettingsState.change-hotkey(HotkeyId.microphone); }
+            }
+        }
+    }
+}
+
 component SourceCard inherits Card {
     title: Texts.get("video.what");
     hint: AppState.recording ? Texts.get("settings.after_recording") : "";
@@ -151,11 +187,9 @@ component MicrophoneCard inherits Card {
         choice: SettingsState.microphone;
     }
     if SettingsState.microphone-uses-key: Divider { }
-    if SettingsState.microphone-uses-key: HotkeyRow {
+    if SettingsState.microphone-uses-key: TalkKeysRow {
         title: Texts.get("audio.microphone_key");
         icon: @image-url("../icons/keyboard.svg");
-        id: HotkeyId.microphone;
-        hotkey: SettingsState.microphone-hotkey;
     }
 }
 
@@ -207,11 +241,9 @@ component HotkeysCard inherits Card {
         hotkey: SettingsState.replay-hotkey;
     }
     Divider { }
-    HotkeyRow {
+    TalkKeysRow {
         title: Texts.get("settings.hotkey_microphone");
         icon: @image-url("../icons/microphone.svg");
-        id: HotkeyId.microphone;
-        hotkey: SettingsState.microphone-hotkey;
     }
 }
 

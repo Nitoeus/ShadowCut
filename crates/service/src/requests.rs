@@ -146,15 +146,16 @@ impl Service {
 
     fn watch_hotkeys(&self, settings: &Settings) {
         let hotkeys = &settings.hotkeys;
+        let talking = hotkeys.microphone.iter();
         self.0.hotkeys.watch(
             [
-                (Action::Record, hotkeys.record, false),
-                (Action::SaveReplay, hotkeys.save_replay, false),
-                (Action::Microphone, hotkeys.microphone, true),
-                (Action::Mark, hotkeys.mark, false),
+                (Action::Record, hotkeys.record),
+                (Action::SaveReplay, hotkeys.save_replay),
+                (Action::Mark, hotkeys.mark),
             ]
             .into_iter()
-            .filter_map(|(action, hotkey, any)| Some((action, hotkey?, any))),
+            .filter_map(|(action, hotkey)| Some((action, hotkey?, false)))
+            .chain(talking.map(|hotkey| (Action::Microphone, *hotkey, true))),
         );
     }
 }
