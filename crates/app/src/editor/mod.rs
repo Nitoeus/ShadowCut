@@ -6,6 +6,7 @@ mod file_marks;
 mod files;
 pub mod loading;
 mod marks;
+mod peek;
 mod picture_settings;
 mod pieces;
 pub mod player_link;
@@ -24,14 +25,19 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::time::Duration;
 
+use shadowcut_editor::{ClipEdit, Footage, SavedEdit};
 use shadowcut_platform::release_unused_memory;
 use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode};
 
 use crate::app::{App, in_window, with_app};
+use crate::clip_bin;
 use crate::clip_selection;
 use crate::clips_page;
-use crate::ui::{AppState, EditorState, Leaving, Page};
+use crate::drafts::DraftStore;
+use crate::export_queue;
+use crate::ui::{AppState, EditorState, ExportQueue, Page};
 use crate::viewer;
+pub use add_clip::add_chosen;
 pub use file_marks::show as show_marks;
 pub use files::{
     change_files, clip_loaded as clip_picture_loaded, folder_loaded as folder_picture_loaded,
@@ -40,6 +46,11 @@ pub use files::{
 use project::{DraftState, Project};
 use session::Session;
 pub use session::fit;
+
+/// Tells how large the next file will be with the current choices.
+pub fn show_export_size() {
+    with_session(export_panel::show_size);
+}
 
 /// The last threads need a moment to finish after a clip was closed.
 const CLEANUP_DELAY: Duration = Duration::from_secs(1);
@@ -53,6 +64,8 @@ pub struct EditorPage {
     opened: Cell<u64>,
     /// Counts the clips that were asked for, so only the last one is shown.
     asked: Cell<u64>,
+    /// A clip that is being opened, and those that continue it.
+    following: RefCell<Option<(PathBuf, Vec<PathBuf>)>>,
     files: files::Files,
     cleanup: Timer,
 }
@@ -67,8 +80,7 @@ pub fn last_path(app: &App) -> Option<PathBuf> {
 
 pub fn connect(app: &App) {
     let state = app.ui.global::<EditorState>();
-    state.on_leave(|| with_app(|app| leave(app, Leaving::ToClips)));
-    state.on_leave_anyway(|| with_app(leave_anyway));
+    state.on_leave(|| with_app(close));
     state.on_resized(|| with_session(|app, session| session.resized(app)));
 
     state.on_toggle_play(|| with_session(|app, session| session.toggle_play(app)));
@@ -86,7 +98,10 @@ pub fn connect(app: &App) {
     });
 
     state.on_press(|row, y, at, adds, draws| {
-        with_session(|app, session| session.press(app, row, y, at, (adds, draws)));
+        with_session(|app, session| {
+            clip_bin::edited(app);
+            session.press(app, row, y, at, (adds, draws));
+        });
     });
     state.on_press_right(|row, y, at| {
         with_session(|app, session| session.press_right(app, row, y, at));
@@ -153,18 +168,13 @@ pub fn connect(app: &App) {
     add_clip::connect(app);
     files::connect(app);
     file_marks::connect(app);
+    peek::connect(app);
     app.ui.window().on_close_requested(|| {
         let mut response = CloseRequestResponse::HideWindow;
         with_session(|app, session| session.keep_draft(app));
         with_app(|app| {
-            if must_ask(app) {
-                // The question belongs to the editor.
-                if viewer::is_open(app) {
-                    viewer::leave(app);
-                }
-                app.ui
-                    .global::<EditorState>()
-                    .set_leaving(Leaving::CloseWindow);
+            if export_queue::is_busy(app) {
+                app.ui.global::<ExportQueue>().set_asks_to_close(true);
                 response = CloseRequestResponse::KeepWindowShown;
             } else if viewer::is_cutting(app) {
                 // It would end with the window, and leave half a file.
@@ -179,9 +189,7 @@ pub fn connect(app: &App) {
 
 /// Opens a clip or its draft once the description was read.
 pub fn open(app: &App, path: PathBuf, title: String, game: String) {
-    if must_ask(app) {
-        return;
-    }
+    app.editor.following.take();
     if let Some(session) = app.editor.session.borrow_mut().as_mut() {
         session.stop(app);
         // It may be the same clip, which then continues with this draft.
@@ -219,7 +227,7 @@ fn ask(app: &App) -> u64 {
 
 fn show(app: &App, path: PathBuf, title: String, project: Project, is_return: bool) {
     app.editor.cleanup.stop();
-    app.editor.last_path.replace(Some(path));
+    app.editor.last_path.replace(Some(path.clone()));
     // Lets go of the clip before, and of everything that was asked about it.
     app.editor.session.replace(None);
     export_panel::reset(app);
@@ -227,7 +235,6 @@ fn show(app: &App, path: PathBuf, title: String, project: Project, is_return: bo
     clip_selection::select_none(app);
     // The page must exist first, because the pictures depend on its size.
     let state = app.ui.global::<EditorState>();
-    state.set_leaving(Leaving::No);
     state.set_has_clip(true);
     go_to(app, Page::Editor);
     state.set_title(title.into());
@@ -251,6 +258,7 @@ fn show(app: &App, path: PathBuf, title: String, project: Project, is_return: bo
             .problem(app, "editor.music_missing", &missing.join(", "));
     }
     let session = Session::open(app, project);
+    add_clip::add_following(app, &session, &path);
     app.editor.session.replace(Some(session));
     files::show(app);
 }
@@ -266,7 +274,7 @@ fn go_to(app: &App, page: Page) {
 pub fn files_dropped(app: &App, files: Vec<PathBuf>) {
     let is_shown = app.ui.global::<AppState>().get_page() == Page::Editor && !viewer::is_open(app);
     match app.editor.session.borrow().as_ref() {
-        Some(session) if is_shown && !session.is_exporting() => {
+        Some(session) if is_shown => {
             add_clip::add_dropped(app, session, files);
         }
         _ => app
@@ -324,25 +332,21 @@ fn in_session(id: u64, action: impl FnOnce(&App, &mut Session) + Send + 'static)
     });
 }
 
-fn must_ask(app: &App) -> bool {
-    let session = app.editor.session.borrow();
-    session.as_ref().is_some_and(Session::is_exporting)
-}
-
-fn leave(app: &App, leaving: Leaving) {
-    if must_ask(app) {
-        app.ui.global::<EditorState>().set_leaving(leaving);
-    } else {
-        close(app);
+/// Everything in `edit` is in a file of its own now, so it needs no draft.
+pub fn exported(app: &App, footage: &Footage, edit: ClipEdit) {
+    let first = footage.first_path();
+    if let Some(session) = app.editor.session.borrow_mut().as_mut()
+        && session.footage().first_path() == first
+    {
+        session.mark_saved(app, edit);
+        return;
     }
-}
-
-fn leave_anyway(app: &App) {
-    let leaving = app.ui.global::<EditorState>().get_leaving();
-    close(app);
-    if leaving == Leaving::CloseWindow {
-        // Fails only without a window, when there is nothing to hide.
-        let _ = app.ui.hide();
+    // Another clip is open by now.
+    let store = DraftStore::for_user();
+    let (_, edit) = footage.needed_for(&edit);
+    let draft = store.load(first);
+    if draft.is_some_and(|draft| matches!(draft.edit, SavedEdit::Current(saved) if saved == edit)) {
+        store.remove(first);
     }
 }
 
@@ -353,14 +357,13 @@ fn put_down(app: &App) {
         session.stop(app);
         session.keep_draft(app);
     }
-    // Stops the player and an export that is still running.
+    // Stops the player.
     app.editor.session.replace(None);
 }
 
 fn close(app: &App) {
     put_down(app);
     let state = app.ui.global::<EditorState>();
-    state.set_leaving(Leaving::No);
     state.set_has_clip(false);
     state.set_picture(slint::Image::default());
     export_panel::reset(app);

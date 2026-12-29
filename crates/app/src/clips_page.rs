@@ -591,12 +591,12 @@ impl ClipsPage {
     /// of the game.
     pub fn clip_row(&self, index: usize, games: &[Game], texts: &Texts) -> FileRow {
         let file = &self.files()[index];
-        let measure = if self.order.get().is_by_size() {
-            texts.size(file.size)
-        } else {
-            self.length(file)
-        };
-        let parts = [clip_texts::when(file, texts), measure];
+        // What does not fit is cut off at the end.
+        let parts = [
+            texts.size(file.size),
+            self.length(file),
+            clip_texts::when(file, texts),
+        ];
         let parts = parts.into_iter().filter(|part| !part.is_empty());
         FileRow {
             key: clip_library::game_key(&file.game).into(),

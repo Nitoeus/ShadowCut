@@ -6,6 +6,7 @@ import { TitleBar } from "../title_bar_state.slint";
 import { Floating } from "floating.slint";
 import { Segments } from "segments.slint";
 import { SizeChoice } from "size_choice.slint";
+import { Slider } from "slider.slint";
 import { Entrance } from "transition.slint";
 
 component Note inherits Text {
@@ -39,6 +40,8 @@ component Choice inherits Entry {
     in property <[string]> options;
     in property <[bool]> disabled;
     in property <int> index;
+    /// Choosing something else than the preset did.
+    in property <bool> is-custom;
     callback chosen(index: int);
 
     Segments {
@@ -49,8 +52,76 @@ component Choice inherits Entry {
         index: root.index;
         chosen(index) => {
             root.chosen(index);
+            if (root.is-custom) {
+                ExportState.preset = 3;
+            }
             ExportState.changed();
         }
+    }
+}
+
+/// How much data the picture gets.
+component BitrateEntry inherits VerticalLayout {
+    property <int> lowest: 2;
+    property <int> highest: 60;
+    property <int> shown: ExportState.mbps != 0 ? ExportState.mbps : ExportState.source-mbps;
+
+    spacing: 6px;
+    HorizontalLayout {
+        Text {
+            text: Texts.get("export.bitrate");
+            color: Theme.text;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: ExportState.mbps != 0 ? ExportState.mbps + " Mbps" : Texts.get("export.original");
+            color: ExportState.mbps != 0 ? Theme.accent-text : Theme.text-muted;
+            font-size: 13px;
+            font-weight: 600;
+        }
+    }
+    Slider {
+        large: true;
+        active: ExportState.mbps != 0;
+        label: Texts.get("export.bitrate") + ": " + root.shown + " Mbps";
+        maximum: root.highest - root.lowest;
+        step: 1;
+        value: max(root.lowest, min(root.highest, root.shown)) - root.lowest;
+        changed-to(value) => {
+            ExportState.mbps = root.lowest + round(value);
+            ExportState.preset = 3;
+            ExportState.update-size();
+        }
+        released => { ExportState.changed(); }
+    }
+    Note { text: Texts.get("export.bitrate_hint"); }
+}
+
+/// What the file will be, always visible below the choices.
+component Summary inherits Rectangle {
+    background: Theme.control;
+    border-radius: Theme.radius-group;
+    VerticalLayout {
+        padding: Theme.space-m;
+        spacing: 2px;
+        HorizontalLayout {
+            Text {
+                text: Texts.get("export.estimate");
+                color: Theme.text-muted;
+                font-size: 13px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Text {
+                text: ExportState.estimated-size == "" ? "–" : ExportState.estimated-size;
+                color: Theme.text;
+                font-size: Theme.font-heading;
+                font-weight: 600;
+            }
+        }
+        Note { text: ExportState.estimated-specs; }
     }
 }
 
@@ -63,14 +134,46 @@ component VideoOptions inherits VerticalLayout {
     spacing: Theme.space-l;
 
     Choice {
+        name: Texts.get("export.preset");
+        options: [
+            Texts.get("export.original"),
+            Texts.get("export.preset_share"),
+            Texts.get("export.preset_small"),
+            Texts.get("export.preset_custom"),
+        ];
+        index: ExportState.preset;
+        chosen(index) => { ExportState.apply-preset(index); }
+    }
+    if !root.limited: Choice {
+        name: Texts.get("export.codec");
+        hint: ExportState.codec-choice == 1 ? Texts.get("export.h264_hint")
+            : ExportState.codec-choice == 2 ? Texts.get("export.hevc_hint")
+            : "";
+        is-custom: true;
+        options: [Texts.get("export.original"), "H.264", "HEVC (H.265)"];
+        index: ExportState.codec-choice;
+        chosen(index) => { ExportState.codec-choice = index; }
+    }
+    if !root.limited: BitrateEntry { }
+    if !root.limited && ExportState.mbps != 0: Choice {
+        name: Texts.get("export.rate");
+        hint: ExportState.constant-rate ? Texts.get("export.cbr_hint") : Texts.get("export.vbr_hint");
+        is-custom: true;
+        options: [Texts.get("export.vbr"), Texts.get("export.cbr")];
+        index: ExportState.constant-rate ? 1 : 0;
+        chosen(index) => { ExportState.constant-rate = index == 1; }
+    }
+    Choice {
         name: Texts.get("video.resolution");
-        options: [Texts.get("export.original"), "1440p", "1080p", "720p"];
+        is-custom: true;
+        options: [Texts.get("export.original"), "1440p", "1080p", "720p", "480p"];
         disabled: ExportState.useless-heights;
         index: ExportState.height-choice;
         chosen(index) => { ExportState.height-choice = index; }
     }
     Choice {
         name: Texts.get("export.fps");
+        is-custom: true;
         options: [Texts.get("export.original"), "120", "60", "30"];
         disabled: ExportState.useless-rates;
         index: ExportState.fps-choice;
@@ -84,7 +187,13 @@ component VideoOptions inherits VerticalLayout {
             even: true;
             possible: ExportState.possible-sizes;
             choice <=> ExportState.size-choice;
-            changed choice => { ExportState.changed(); }
+            changed choice => {
+                // Presets choose the original size themselves.
+                if (self.choice != 0) {
+                    ExportState.preset = 3;
+                }
+                ExportState.changed();
+            }
         }
     }
     Choice {
@@ -112,6 +221,13 @@ component VideoOptions inherits VerticalLayout {
         disabled: [false, root.limited];
         index: ExportState.separate-sounds && !root.limited ? 1 : 0;
         chosen(index) => { ExportState.separate-sounds = index == 1; }
+    }
+    if !root.limited: Choice {
+        name: Texts.get("export.sound_quality");
+        is-custom: true;
+        options: ["128 kbps", "192 kbps", "256 kbps"];
+        index: ExportState.sound-quality;
+        chosen(index) => { ExportState.sound-quality = index; }
     }
 }
 
@@ -150,7 +266,7 @@ export component ExportOptions inherits Rectangle {
     }
     Floating {
         width: min(400px, root.width - 2 * root.margin);
-        height: min(content.preferred-height, root.height - self.y - root.margin);
+        height: min(content.preferred-height + footer.height, root.height - self.y - root.margin);
         x: root.width - self.width - root.margin;
         y: TitleBar.height + Theme.space-xs - (1 - entrance.progress) * Theme.rise / 2;
         opacity: entrance.progress;
@@ -158,6 +274,8 @@ export component ExportOptions inherits Rectangle {
         // Clicks between the choices do not close the panel.
         TouchArea { }
         ScrollView {
+            y: 0;
+            height: parent.height - footer.height;
             content-width: self.visible-width;
             content-height: content.preferred-height;
             content := VerticalLayout {
@@ -194,6 +312,17 @@ export component ExportOptions inherits Rectangle {
                 }
                 if !ExportState.sound-only: VideoOptions { }
                 if ExportState.sound-only: SoundOptions { }
+            }
+        }
+        footer := Rectangle {
+            y: parent.height - self.height;
+            height: ExportState.sound-only ? 0px : summary.preferred-height + Theme.space-l;
+            visible: !ExportState.sound-only;
+            summary := Summary {
+                x: Theme.space-l;
+                y: 0;
+                width: parent.width - 2 * Theme.space-l;
+                height: self.preferred-height;
             }
         }
     }

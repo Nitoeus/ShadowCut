@@ -26,10 +26,17 @@ En üstteki satır hem başlık çubuğu hem menüdür: pencereyi taşımak içi
   - Taşımak için klibi bir klasörün üstüne, yeni klasör için artının üstüne sürükleyin. "Geri al" eski yerine döndürür. Başka hiçbir dosyanın üstüne yazılmaz.
   - Kopyasını vermek için klibi pencerenin dışına, örneğin Dosya Gezgini'ne veya bir sohbete sürükleyin.
   - Ctrl + tık veya onay işareti birden çok klip seçer, Shift + tık oraya kadar olanları, Ctrl + A hepsini seçer, Esc bırakır. Seçilenler birlikte taşınır, kopyalanır ve silinir.
+  - Klibi basılı tutup fareyi çekmek ya da boş yerden kutu çizmek de birden çok klip seçer. Üstteki çubuk hepsini birden düzenleyiciye ekler, taşır, kopyalar veya siler.
+  - Silinen klipler Ctrl + Z veya "Geri al" ile eski klasörüne döner. Bu, pencere açıkken silinen son 20 seferi kapsar.
+  - Sağ tık menüsündeki "Küçült" klibin küçük bir kopyasını yazar (HEVC, en çok 1080p ve 60 FPS). Asıl klip kalır.
+  - Klasör şeridini basılı tutup sağa sola çekerek kaydırın.
   - Klasörler de aynı şekilde seçilir. Delete, sorduktan sonra içlerindeki klipleri geri dönüşüm kutusuna taşır. İçinde başka dosyalar da olan klasör yerinde kalır.
   - Klibe sağ tıklayarak ya da üç noktasından taşıyın, dosyasını kopyalayın, adını değiştirin, resmini oyunun resmi yapın veya taslağını silin. Son tıklanan klipte F2 adını değiştirir, Ctrl + C kopyalar, Delete sorduktan sonra siler.
   - Klasöre sağ tıklayarak başa sabitleyin, resmini değiştirin, seçin ya da silin.
 - **Ayarlar:** solda görüntü, ses, anlık tekrar, kısayollar ve diğerleri listelenir. "Genel" bölümünden canlı önizleme ve oyunun rengi kapatılabilir. Dar pencerede liste, üstte bir simge satırı olur. Ses izlerinin dosyadaki sırasını değiştirmek için noktalarından sürükleyin.
+  - Görüntüdeki "Küçük dosya" HEVC ile en çok 15 Mbps kaydeder.
+  - "Klipler için sınır" klipler çok yer kaplayınca haber verir. Diskte 5 GB'tan az kalınca da uyarı çıkar. Hiçbir şey kendiliğinden silinmez.
+  - Seçtiğiniz bir uygulama açıkken klipte hiç sesi yoksa kaydedince haber verilir.
 
 Başka bir klasör seçilmedikçe videolar, Windows video kitaplığındaki `ShadowCut` klasörüne kaydedilir. Orada her oyunun kendi klasörü vardır; dosya adları `Elden Ring\Elden Ring 2026-12-22 21.15.04 Replay.mp4` gibidir. Tam ekranda oyun yokken kaydedilenler `Desktop` klasörüne gider.
 
@@ -71,11 +78,11 @@ FPS veya boyut değişince görüntü yeniden kodlanır, bu yüzden kayıpsız o
 
 ## Klip düzenleme
 
-Klipteki makas düzenleyiciyi açar. Solda klasörler durur, açık olan klip işaretlidir. Açmak için bir klibe tıklayın; başka klasöre taşımak ya da sona eklemek için yana doğru, klasöre veya zaman çizelgesine sürükleyin. "Oynat"ın yanındaki düğmeler aynı listenin önceki ve sonraki klibine gider, "Klibi sil" açık olanı sorduktan sonra geri dönüşüm kutusuna taşır.
+Klipteki makas düzenleyiciyi açar. Solda klasörler durur, açık olan klip işaretlidir ve her klibin boyutu yazar. Fare bir klibin üstünde durunca yanında büyük bir önizleme sessizce oynar. Açmak için bir klibe tıklayın; başka klasöre taşımak için klasöre, sona eklemek için zaman çizelgesine sürükleyin. Sağ tık menüsündeki "Timeline'a ekle" de sona ekler. "Oynat"ın yanındaki düğmeler aynı listenin önceki ve sonraki klibine gider, "Klibi sil" açık olanı sorduktan sonra geri dönüşüm kutusuna taşır.
 
 Listenin üstündeki "Klipler" kayıtları ve tekrarları, "Kesilenler" onlardan kestiklerinizi gösterir.
 
-Listede bir klibi tutup yukarı veya aşağı çekmek yoldaki klipleri seçer; liste kenarlarda kendiliğinden kayar. Ctrl + tık tek klip ekler, Shift + tık oraya kadar hepsini seçer, Esc bırakır. Listenin altındaki düğmeler seçilenleri taşır, kopyalar veya siler. Klip seçiliyken Delete de onları siler.
+Listede bir klibi tutup yukarı veya aşağı çekmek yoldaki klipleri seçer; liste kenarlarda kendiliğinden kayar. Ctrl + tık tek klip ekler, Shift + tık oraya kadar hepsini seçer, Esc bırakır. Listenin altındaki düğmeler seçilenleri zaman çizelgesine ekler, taşır, kopyalar veya siler. Klip seçiliyken Delete de onları siler.
 
 Videoyu doğrudan önizlemede ayarlayın: tekerlek farenin olduğu yere yakınlaştırır, sürükleme taşır, çift tık tümünü gösterir. Bu, oynatma çizgisindeki parçayı ya da seçiliyse yakınlaştırma anını değiştirir.
 
@@ -115,11 +122,15 @@ Soldaki etiketler sesin tamamını değiştirir: düzeyi, susturma ve yeni dosya
 
 Değişiklikler kendiliğinden taslak olarak saklanır, böylece başka gün devam edilebilir. Geri almak o zaman özgün klibe kadar döner. Dışa aktarınca taslak biter.
 
-"Dışa aktar" hemen oyunun klasörüne yeni bir dosya yazar, özgün klip olduğu gibi kalır. Yanındaki "Seçenekler" nasıl yazılacağını belirler ve hatırlanır:
+Zaman çizelgesinin üstünde yeni dosyanın tahmini boyutu yazar ve düzenledikçe değişir.
+
+"Dışa aktar" hemen oyunun klasörüne yeni bir dosya yazar, özgün klip olduğu gibi kalır. Bu sırada başka bir klibi düzenleyebilirsiniz: yenileri sıraya girer, en alttaki çubuk ilerlemeyi gösterir ve durdurur. Sıradaki klipler o zamana kadar silinemez, taşınamaz. Yanındaki "Seçenekler" nasıl yazılacağını belirler ve hatırlanır:
 
 - **Görüntü:** kayıpsız hızlı kopya (varsayılan; parçalar en çok bir saniye erken başlayabilir) ya da tam kestiğiniz yer. Yakınlaştırılmış ve farklı kliplerden gelen parçalar hep yeniden kodlanır.
-- **Dosya boyutu:** olduğu gibi ya da en çok 10, 25 veya 50 MB. Bütün sesler o zaman tek izdedir.
-- **Çözünürlük ve FPS:** olduğu gibi ya da en çok 1440p, 1080p veya 720p ve 60 veya 30 kare. Görüntü yeniden kodlanır, hiç büyütülmez.
+- **Hazır ayar:** "Özgün" hiçbir şeyi değiştirmez, "Paylaşım" H.264, "Küçük" HEVC kullanır; ikisi de en çok 1080p ve 60 FPS. "Özel" aşağıda sizin seçtiklerinizdir.
+- **Codec, bit hızı ve türü:** klipteki gibi ya da 2-60 Mbps ile H.264 veya HEVC, değişken veya sabit. Tahmini boyut en altta görünür.
+- **Dosya boyutu:** olduğu gibi ya da en çok 10, 25 veya 50 MB. Bütün sesler o zaman tek izdedir, codec ve bit hızı kendiliğinden seçilir.
+- **Çözünürlük ve FPS:** olduğu gibi ya da en çok 1440p, 1080p, 720p veya 480p ve 120, 60 veya 30 kare. Görüntü yeniden kodlanır, hiç büyütülmez.
 - **Ses:** paylaşmak için hepsi tek izde ya da düzenlemeye devam etmek için her biri kendi izinde.
 
 "Yalnızca ses" seçilince bunun yerine MP3, M4A veya kayıpsız WAV yazılır: hepsi birlikte ya da her ses için ayrı dosya.

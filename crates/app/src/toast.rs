@@ -6,6 +6,7 @@ use shadowcut_protocol::Notice;
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::app::{App, with_app};
+use crate::clip_bin;
 use crate::clip_files::is_video;
 use crate::clip_folders;
 use crate::clip_menu;
@@ -25,8 +26,17 @@ const LONG: Duration = Duration::from_secs(12);
 pub struct Toasts {
     timer: Timer,
     files: RefCell<Vec<PathBuf>>,
-    /// What can still be taken back.
-    moves: RefCell<Vec<Move>>,
+    undo: RefCell<Undo>,
+}
+
+/// What can still be taken back.
+#[derive(Default)]
+enum Undo {
+    #[default]
+    Nothing,
+    Moves(Vec<Move>),
+    /// What was deleted last.
+    Deletion,
 }
 
 /// What a message says and offers.
@@ -36,7 +46,7 @@ struct Message<'a> {
     detail: &'a str,
     is_problem: bool,
     files: Vec<PathBuf>,
-    moves: Vec<Move>,
+    undo: Undo,
 }
 
 impl Toasts {
@@ -68,7 +78,11 @@ impl Toasts {
         toast.on_undo(|| {
             with_app(|app| {
                 app.ui.global::<Toast>().set_visible(false);
-                clip_folders::undo(app, app.toasts.moves.take());
+                match app.toasts.undo.take() {
+                    Undo::Nothing => {}
+                    Undo::Moves(moves) => clip_folders::undo(app, moves),
+                    Undo::Deletion => clip_bin::undo(app),
+                }
             });
         });
     }
@@ -164,7 +178,20 @@ impl Toasts {
             Message {
                 title,
                 detail: folder,
-                moves,
+                undo: Undo::Moves(moves),
+                ..Message::default()
+            },
+        );
+    }
+
+    /// Tells that clips are in the recycle bin, and can come back.
+    pub fn deleted(&self, app: &App, title: &str, hint: &str) {
+        self.show(
+            app,
+            Message {
+                title,
+                detail: hint,
+                undo: Undo::Deletion,
                 ..Message::default()
             },
         );
@@ -178,7 +205,7 @@ impl Toasts {
                 title: &app.texts().get("clips.failed"),
                 detail: reason,
                 is_problem: true,
-                moves,
+                undo: Undo::Moves(moves),
                 ..Message::default()
             },
         );
@@ -191,16 +218,21 @@ impl Toasts {
         toast.set_is_problem(message.is_problem);
         toast.set_has_file(!message.files.is_empty());
         toast.set_is_video(message.files.first().is_some_and(|file| is_video(file)));
-        toast.set_can_undo(!message.moves.is_empty());
+        let can_undo = match &message.undo {
+            Undo::Nothing => false,
+            Undo::Moves(moves) => !moves.is_empty(),
+            Undo::Deletion => true,
+        };
+        toast.set_can_undo(can_undo);
         toast.set_visible(true);
-        let offers = !message.files.is_empty() || !message.moves.is_empty();
+        let offers = !message.files.is_empty() || can_undo;
         let duration = if message.is_problem || offers {
             LONG
         } else {
             SHORT
         };
         self.files.replace(message.files);
-        self.moves.replace(message.moves);
+        self.undo.replace(message.undo);
         self.timer.start(TimerMode::SingleShot, duration, || {
             with_app(|app| app.ui.global::<Toast>().set_visible(false));
         });

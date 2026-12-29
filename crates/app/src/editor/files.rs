@@ -11,7 +11,7 @@ use anyhow::Result;
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::file_marks::{self, FileMarks};
-use super::{close, has_open_clip, last_path, must_ask, put_down};
+use super::{close, has_open_clip, last_path, peek, put_down};
 use crate::app::{App, in_window, with_app};
 use crate::clip_files::{ClipFile, ClipKind};
 use crate::clip_library::{Game, game_key};
@@ -19,6 +19,7 @@ use crate::clip_moves::Move;
 use crate::clip_selection;
 use crate::clip_texts::summary;
 use crate::clips_page::{self, run};
+use crate::export_queue;
 use crate::live_preview;
 use crate::ui::{EditorState, FileRow, FilesState};
 use crate::viewer;
@@ -163,6 +164,7 @@ pub fn show(app: &App) {
             });
         }
     }
+    peek::hide(app);
     files.rows.set_vec(rows);
     file_marks::show(app);
 
@@ -279,7 +281,11 @@ pub fn change_files(
     paths: Vec<PathBuf>,
     change: impl FnOnce() -> (Vec<Move>, Result<()>) + Send + 'static,
 ) {
-    let is_used = uses_any(app, &paths) && !must_ask(app);
+    if export_queue::uses_any(app, &paths) {
+        app.toasts.info(app, "export.in_use", "export.in_use_hint");
+        return;
+    }
+    let is_used = uses_any(app, &paths);
     let mut wanted = Vec::new();
     if is_used {
         let (before, after) = neighbors(app);

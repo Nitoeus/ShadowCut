@@ -22,6 +22,25 @@ impl VideoCodec {
     }
 }
 
+/// How evenly the encoder spreads its data.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RateControl {
+    /// Busy scenes get more and quiet ones less.
+    #[default]
+    Variable,
+    /// Every second gets about the same.
+    Constant,
+}
+
+impl RateControl {
+    pub(crate) fn option(self) -> &'static CStr {
+        match self {
+            Self::Variable => c"vbr",
+            Self::Constant => c"cbr",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct VideoSettings {
     pub codec: VideoCodec,

@@ -28,14 +28,14 @@ pub fn session_settings(
     let (width, height) = output_size((display.width, display.height), settings.video.height);
     SessionSettings {
         video: VideoSettings {
-            codec: match settings.video.codec {
+            codec: match settings.video.used_codec() {
                 Codec::H264 => VideoCodec::H264,
                 Codec::Hevc => VideoCodec::Hevc,
             },
             width,
             height,
             fps: settings.video.fps,
-            bitrate: u64::from(settings.video.bitrate_mbps) * 1_000_000,
+            bitrate: u64::from(settings.video.used_mbps()) * 1_000_000,
         },
         tracks: audio_tracks(settings, gate),
         mix_name: texts(settings).get("editor.all_sounds"),
@@ -47,7 +47,7 @@ pub fn session_settings(
     }
 }
 
-fn texts(settings: &Settings) -> Texts {
+pub fn texts(settings: &Settings) -> Texts {
     Texts::new(Language::choose(settings.language.as_deref()))
 }
 

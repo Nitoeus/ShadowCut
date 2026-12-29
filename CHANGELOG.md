@@ -1,5 +1,35 @@
 # Changelog · Sürüm geçmişi
 
+## ShadowCut 1.5.0
+
+### English
+
+- **Select several clips:** hold a clip and pull, or draw a box; then add all of them to the editor, or move, copy or delete them
+- **Undo deleting:** "Undo" or Ctrl + Z brings clips back from the recycle bin
+- **Shrink:** right-click clips to write small copies; the originals stay
+- **Exports wait in line:** edit another clip while new ones are written
+- **Export options:** presets, H.264 or HEVC, bitrate, variable or constant, and an estimated size that is also above the timeline
+- **Editor list:** shows the size of every clip and a playing preview; clips can be dragged to the timeline or added by right-click
+- **Small files:** a video setting that records HEVC with at most 15 Mbps
+- **Sounds of apps:** Discord and others can be chosen while they are open but silent, and a message tells if an app is missing in a clip
+- **Disk space:** a warning when little is left, and an optional limit for clips; nothing is deleted by itself
+- **Folders:** hold the row and pull it to scroll
+- **Fixed:** HEVC clips have a picture without the extension from Microsoft
+
+### Türkçe
+
+- **Birden çok klip seçme:** klibi basılı tutup çekin ya da kutu çizin; sonra hepsini düzenleyiciye ekleyin, taşıyın, kopyalayın veya silin
+- **Silmeyi geri alma:** "Geri al" veya Ctrl + Z klipleri geri dönüşüm kutusundan geri getirir
+- **Küçült:** sağ tıkla kliplerin küçük kopyasını yazar, asılları kalır
+- **Dışa aktarma sırası:** yeni klipler yazılırken başka bir klip düzenlenebilir
+- **Dışa aktarma seçenekleri:** hazır ayarlar, H.264 veya HEVC, bit hızı, değişken veya sabit ve zaman çizelgesinin üstünde de görünen tahmini boyut
+- **Düzenleyicideki liste:** her klibin boyutunu ve oynayan bir önizlemesini gösterir; klipler zaman çizelgesine sürüklenebilir veya sağ tıkla eklenebilir
+- **Küçük dosya:** HEVC ile en çok 15 Mbps kaydeden görüntü ayarı
+- **Uygulama sesleri:** Discord ve benzerleri açık ama sessizken de seçilebilir; bir uygulamanın sesi klipte yoksa haber verilir
+- **Disk alanı:** az yer kalınca uyarı ve klipler için isteğe bağlı sınır; hiçbir şey kendiliğinden silinmez
+- **Klasörler:** şerit basılı tutulup çekilerek kaydırılır
+- **Düzeltildi:** HEVC kliplerin resmi Microsoft'un eklentisi olmadan da görünür
+
 ## ShadowCut 1.4.0
 
 ### English

@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Texts } from "../texts.slint";
 import { AppState, ClipsState, Page } from "../state.slint";
 import { ClipAction, ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { EditorState } from "../editor_state.slint";
 import { ClipConfirmation, NewFolderDialog, RenameDialog } from "clip_questions.slint";
 import { MenuItem, MenuKeys, MenuKind, MenuLayer, MenuSpace, OpenMenu } from "menu.slint";
 import { SortMenu } from "sort_choice.slint";
@@ -27,6 +28,19 @@ component FavouriteItem inherits MenuItem {
     clicked => { ClipMenuState.run(ClipAction.toggle-favourite); }
 }
 
+/// Continues the open clip, or opens the first one.
+component AddItem inherits MenuItem {
+    icon: @image-url("../icons/add.svg");
+    text: AppState.page == Page.editor && EditorState.has-clip ? Texts.get("clips.add_to_timeline") : Texts.get("clips.add_to_editor");
+    clicked => { ClipMenuState.run(ClipAction.add-to-editor); }
+}
+
+component ShrinkItem inherits MenuItem {
+    icon: @image-url("../icons/export.svg");
+    text: Texts.get("clips.shrink");
+    clicked => { ClipMenuState.run(ClipAction.shrink); }
+}
+
 component DeleteItem inherits MenuItem {
     icon: @image-url("../icons/delete.svg");
     text: Texts.get("clips.delete");
@@ -46,9 +60,11 @@ component SelectedClipsMenu inherits MenuLayer {
 
     keys := MenuKeys {
         VerticalLayout {
-            first := MoveItem { }
+            first := AddItem { }
+            MoveItem { }
             FavouriteItem { }
             CopyItem { }
+            ShrinkItem { }
             MenuSpace { }
             DeleteItem { }
         }
@@ -113,6 +129,7 @@ component ClipMenu inherits MenuLayer {
                 keys: AppState.page == Page.editor ? "Enter" : "";
                 clicked => { ClipMenuState.run(ClipAction.edit); }
             }
+            if AppState.page == Page.editor && EditorState.has-clip: AddItem { }
             MenuItem {
                 icon: @image-url("../icons/folder.svg");
                 text: Texts.get("clips.show");
@@ -122,6 +139,7 @@ component ClipMenu inherits MenuLayer {
             FavouriteItem { }
             MoveItem { }
             CopyItem { }
+            ShrinkItem { }
             MenuItem {
                 icon: @image-url("../icons/rename.svg");
                 text: Texts.get("clips.rename");

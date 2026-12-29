@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use slint::ComponentHandle;
 
+use super::has_open_clip;
 use super::in_session;
 use super::session::Session;
 use super::with_session;
@@ -37,17 +38,35 @@ pub fn connect(app: &App) {
             }
         });
     });
-    state.on_add_chosen(|| {
-        with_session(|app, session| {
-            let chosen = app.clips.chosen.borrow();
-            add(
-                session,
-                chosen.iter().map(|file| file.path.clone()).collect(),
-            );
-        });
-    });
+    state.on_add_chosen(|| with_app(add_chosen));
     let editor = app.ui.global::<EditorState>();
     editor.on_add_music(|| with_session(choose_music));
+}
+
+/// Continues the open clip with the chosen ones. Without one, the first of them
+/// is opened.
+pub fn add_chosen(app: &App) {
+    let chosen = app.clips.chosen.borrow().clone();
+    let mut paths: Vec<_> = chosen.iter().map(|file| file.path.clone()).collect();
+    if has_open_clip(app) {
+        with_session(|_, session| add(session, paths));
+    } else if let Some(first) = chosen.first() {
+        clips_page::edit_file(app, first);
+        let others = paths.split_off(1);
+        app.editor
+            .following
+            .replace(Some((first.path.clone(), others)));
+    }
+}
+
+/// Adds what was chosen together with the clip that was just opened.
+pub(super) fn add_following(app: &App, session: &Session, opened: &Path) {
+    if let Some((first, others)) = app.editor.following.take()
+        && first == opened
+        && !others.is_empty()
+    {
+        add(session, others);
+    }
 }
 
 /// Hides the list.

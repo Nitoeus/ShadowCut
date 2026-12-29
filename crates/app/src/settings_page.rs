@@ -112,6 +112,8 @@ pub fn show(app: &App) {
     state.set_microphone_missing(choices.is_microphone_missing());
     state.set_language(choice(ChoiceId::Language));
 
+    state.set_clips_limit(choice(ChoiceId::ClipsLimit));
+    state.set_small_files(settings.video.small_files);
     state.set_replay_enabled(settings.replay.enabled);
     state.set_show_cursor(settings.video.show_cursor);
     state.set_autostart(settings.start_with_windows);
@@ -256,6 +258,7 @@ fn toggle(settings: &mut Settings, id: ToggleId, on: bool) {
         ToggleId::Others => settings.audio.others = on,
         ToggleId::Cursor => settings.video.show_cursor = on,
         ToggleId::Autostart => settings.start_with_windows = on,
+        ToggleId::SmallFiles => settings.video.small_files = on,
         ToggleId::Notices => settings.show_notices = on,
     }
 }

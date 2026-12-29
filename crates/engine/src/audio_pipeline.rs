@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -19,6 +20,12 @@ const SETTLE_TIME: Duration = Duration::from_millis(300);
 /// After this time, everything that was played has been encoded.
 pub(crate) const LONGEST_DELAY: Duration = Duration::from_millis(500);
 
+/// Quieter samples cannot be heard.
+const AUDIBLE: f32 = 0.001;
+
+/// Where each track was last heard, as positions on it.
+type Heard = Arc<Vec<AtomicI64>>;
+
 /// One audio track of the recording.
 #[derive(Clone, Debug)]
 pub struct AudioTrack {
@@ -38,6 +45,7 @@ pub(crate) struct AudioPipeline {
     router: Router,
     stop: Sender<Duration>,
     encoding: JoinHandle<shadowcut_media::Result<()>>,
+    heard: Heard,
 }
 
 /// How many tracks a file with these sounds has.
@@ -75,6 +83,7 @@ impl PreparedAudio {
     pub fn start(self, start: Duration, first_track: usize, outputs: &Outputs) -> AudioPipeline {
         let sources: Vec<_> = self.tracks.iter().map(|(track, _)| track.clone()).collect();
         let encodings = self.into_encodings(first_track);
+        let heard = Arc::clone(&encodings.heard);
         let mixers = encodings.tracks.iter().map(|(mixer, _)| Arc::clone(mixer));
         let routed = sources.into_iter().zip(mixers).collect();
         let router = Router::start(routed, start, outputs.clone());
@@ -86,6 +95,7 @@ impl PreparedAudio {
             router,
             stop,
             encoding,
+            heard,
         }
     }
 
@@ -103,6 +113,7 @@ impl PreparedAudio {
             .collect();
         Encodings {
             samples: vec![Vec::new(); tracks.len()],
+            heard: Arc::new(tracks.iter().map(|_| AtomicI64::new(-1)).collect()),
             tracks,
             mix,
             sum: Mixer::new(),
@@ -113,6 +124,13 @@ impl PreparedAudio {
 impl AudioPipeline {
     pub fn is_running(&self) -> bool {
         !self.encoding.is_finished()
+    }
+
+    /// Whether a sound was heard since a time that counts from the start.
+    pub fn was_heard(&self, track: usize, since: Duration) -> bool {
+        let since = frame_at(since, Duration::ZERO);
+        let heard = self.heard.get(track);
+        heard.is_some_and(|heard| heard.load(Ordering::Relaxed) > since)
     }
 
     /// Records sound up to `end`.
@@ -150,6 +168,7 @@ struct Encodings {
     tracks: Vec<(Arc<Mutex<TrackMixer>>, Encoding)>,
     /// What was just recorded of each track.
     samples: Vec<Vec<f32>>,
+    heard: Heard,
     mix: Option<Encoding>,
     sum: Mixer,
     mixed: Vec<f32>,
@@ -157,12 +176,16 @@ struct Encodings {
 
 impl Encodings {
     fn encode_until(&mut self, end: i64, outputs: &Outputs) -> shadowcut_media::Result<()> {
-        for ((mixer, encoding), samples) in self.tracks.iter_mut().zip(&mut self.samples) {
+        let tracks = self.tracks.iter_mut().zip(&mut self.samples);
+        for (((mixer, encoding), samples), heard) in tracks.zip(self.heard.iter()) {
             samples.clear();
             mixer
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .take_until(end, samples);
+            if samples.iter().any(|sample| sample.abs() > AUDIBLE) {
+                heard.store(end, Ordering::Relaxed);
+            }
             encoding.encode(samples, outputs)?;
         }
         if let Some(mix) = &mut self.mix {
@@ -288,6 +311,9 @@ mod tests {
             picture.encode(&[0.0; 9600], &outputs).unwrap();
             encodings.encode_until(end, &outputs).unwrap();
         }
+        let heard = encodings.heard.iter();
+        let heard: Vec<_> = heard.map(|end| end.load(Ordering::Relaxed)).collect();
+        assert_eq!(heard, [2 * SECOND; 2]);
         let path = std::env::temp_dir().join(format!("shadowcut-mix-{}.mp4", std::process::id()));
         let end = Duration::from_millis(1900);
         outputs.save_replay(&path, end, end).unwrap();

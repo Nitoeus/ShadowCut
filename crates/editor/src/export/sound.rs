@@ -23,8 +23,15 @@ pub(super) fn heard_sounds(footage: &Footage, edit: &ClipEdit) -> Vec<usize> {
         .collect()
 }
 
-/// More than the recordings have, because encoding twice costs quality.
-const BITRATE: u64 = 256_000;
+/// How many tracks a file has in which this many sounds can be heard.
+pub(super) fn track_count(heard: usize, layout: SoundLayout) -> usize {
+    match layout {
+        SoundLayout::Mixed => heard.min(1),
+        SoundLayout::Separate if heard > 1 => heard + 1,
+        SoundLayout::Separate => heard,
+    }
+}
+
 /// Frames that are produced at once.
 pub(super) const BLOCK: i64 = 4800;
 
@@ -67,7 +74,9 @@ impl SoundExport {
                 mix.into_iter().chain(single).collect()
             }
         };
-        let bitrate = budget.map_or(BITRATE, |budget| budget.sound / tracks.len().max(1) as u64);
+        let bitrate = budget.map_or(options.sound_bitrate, |budget| {
+            budget.sound / tracks.len().max(1) as u64
+        });
         Ok(Self {
             program: SoundProgram::new(footage)?,
             edit: edit.clone(),

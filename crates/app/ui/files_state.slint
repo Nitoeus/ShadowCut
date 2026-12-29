@@ -36,6 +36,15 @@ export global FilesState {
     /// A row that must become visible, or -1.
     in-out property <int> revealed: -1;
 
+    /// The clip that is shown larger next to the list, or -1.
+    in-out property <int> peeked: -1;
+    /// Where its row is in the window.
+    in-out property <length> peek-y;
+    in property <string> peek-title;
+    in property <string> peek-details;
+    in property <image> peek-picture;
+    callback peek(id: int);
+
     /// The open clip in the list of all clips, or -1.
     in property <int> current: -1;
     /// Such as `3 / 18`, within its folder.
@@ -49,6 +58,8 @@ export global FilesState {
     /// others marked.
     callback sweep(from: int, to: int, adds: bool);
     callback sweep-done();
+    /// Marks what was marked before the sweep.
+    callback sweep-cancel();
     /// Marks one more clip, or lets go of it.
     callback mark(id: int);
     /// Marks everything up to a clip.

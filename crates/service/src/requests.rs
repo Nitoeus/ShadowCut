@@ -7,11 +7,30 @@ use shadowcut_audio::{list_audio_apps, list_microphones};
 use shadowcut_capture::Display;
 use shadowcut_config::{MicrophoneDevice, Settings};
 use shadowcut_input::{HotkeyListener, KeyChange, record_hotkey};
+use shadowcut_platform::running_programs;
 use shadowcut_protocol::{DisplayInfo, Request, Response};
 
 use crate::controller::Controller;
 use crate::tray::TrayHandle;
 
+/// Apps that people talk or listen with. They are offered as soon as they run,
+/// because some open their sound output only for a call.
+const SOUND_APPS: [&str; 14] = [
+    "Discord",
+    "DiscordPTB",
+    "DiscordCanary",
+    "Spotify",
+    "TeamSpeak",
+    "ts3client_win64",
+    "Mumble",
+    "Skype",
+    "Slack",
+    "Zoom",
+    "ms-teams",
+    "Telegram",
+    "WhatsApp",
+    "vlc",
+];
 const SUPERVISE_INTERVAL: Duration = Duration::from_secs(1);
 const HOTKEY_PATIENCE: Duration = Duration::from_secs(10);
 
@@ -166,6 +185,10 @@ fn microphones() -> Result<Vec<MicrophoneDevice>> {
 
 fn app_names() -> Result<Vec<String>> {
     let mut names: Vec<_> = list_audio_apps()?.into_iter().map(|app| app.name).collect();
+    let running = running_programs();
+    let silent = SOUND_APPS.into_iter();
+    let silent = silent.filter(|name| running.contains(&name.to_lowercase()));
+    names.extend(silent.map(str::to_owned));
     names.sort_by_key(|name| name.to_lowercase());
     names.dedup_by_key(|name| name.to_lowercase());
     Ok(names)

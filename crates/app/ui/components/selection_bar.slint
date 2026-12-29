@@ -65,6 +65,15 @@ export component SelectionBar inherits HorizontalLayout {
                 clicked => { ClipsState.select-all(); }
             }
             AppButton {
+                icon: @image-url("../icons/scissors.svg");
+                text: root.compact ? "" : Texts.get("clips.add_to_editor");
+                label: Texts.get("clips.add_to_editor");
+                clicked => {
+                    ClipMenuState.use-selected();
+                    ClipMenuState.run(ClipAction.add-to-editor);
+                }
+            }
+            AppButton {
                 kind: ButtonKind.primary;
                 icon: @image-url("../icons/folder.svg");
                 text: Texts.get("clips.move");

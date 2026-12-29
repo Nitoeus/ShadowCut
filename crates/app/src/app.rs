@@ -11,6 +11,7 @@ use slint::ComponentHandle;
 
 use crate::accent::GameColors;
 use crate::app_colors::LearnedColors;
+use crate::clip_bin::Deletions;
 use crate::clip_drag;
 use crate::clip_folders;
 use crate::clip_menu;
@@ -18,6 +19,7 @@ use crate::clip_selection;
 use crate::clips_page::{self, ClipsPage};
 use crate::editor::{self, EditorPage};
 use crate::export_choices;
+use crate::export_queue::{self, ExportQueue};
 use crate::folder_selection;
 use crate::live_preview::{self, LivePreviews};
 use crate::look;
@@ -50,6 +52,8 @@ pub struct App {
     pub editor: EditorPage,
     pub viewer: Viewer,
     pub live_previews: LivePreviews,
+    pub exports: ExportQueue,
+    pub deletions: Deletions,
     pub game_colors: GameColors,
     pub preview_sound: PreviewSoundStore,
     pub toasts: Toasts,
@@ -88,6 +92,8 @@ pub fn run() -> Result<()> {
         editor: EditorPage::default(),
         viewer: Viewer::default(),
         live_previews: LivePreviews::default(),
+        exports: ExportQueue::default(),
+        deletions: Deletions::default(),
         game_colors: GameColors::default(),
         preview_sound: PreviewSoundStore::default(),
         toasts: Toasts::default(),
@@ -112,6 +118,7 @@ pub fn run() -> Result<()> {
     viewer::connect(&app);
     look::connect(&app);
     export_choices::connect(&app);
+    export_queue::connect(&app);
     live_preview::connect(&app);
     preview_sound::connect(&app);
     update::connect(&app);

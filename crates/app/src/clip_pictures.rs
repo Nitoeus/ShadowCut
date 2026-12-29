@@ -7,8 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
+use shadowcut_editor::{Footage, read_thumbnails};
 use shadowcut_platform::ComGuard;
-use slint::Image;
+use slint::{Image, Rgb8Pixel, SharedPixelBuffer};
 
 use crate::app::in_window;
 use crate::clip_files::ClipFile;
@@ -17,6 +18,7 @@ use crate::shell;
 
 /// As wide as a card on the page of the clips.
 const PREVIEW_SIZE: i32 = 320;
+const PREVIEW_HEIGHT: u32 = 180;
 const COVER_SIZE: i32 = 600;
 const ICON_SIZE: i32 = 64;
 
@@ -112,11 +114,29 @@ impl ClipPictures {
     }
 }
 
+/// The first picture of a clip that Windows cannot decode, such as HEVC without
+/// the extension from its store.
+fn first_picture(clip: &Path) -> Option<SharedPixelBuffer<Rgb8Pixel>> {
+    let footage = Footage::read(&[clip.to_owned()]).ok()?;
+    let mut first = None;
+    // A clip without a readable picture just shows none.
+    let _ = read_thumbnails(&footage, &[0], PREVIEW_HEIGHT, |_, picture| {
+        first = Some(SharedPixelBuffer::clone_from_slice(
+            picture.pixels.as_flattened(),
+            picture.width,
+            picture.height,
+        ));
+        false
+    });
+    first
+}
+
 fn load_one(wanted: Wanted) {
     match wanted {
         Wanted::Clip(file) => {
             let duration = shell::duration(&file.path);
-            let preview = shell::picture(&file.path, PREVIEW_SIZE);
+            let preview =
+                shell::picture(&file.path, PREVIEW_SIZE).or_else(|| first_picture(&file.path));
             in_window(move |app| {
                 let info = ClipInfo {
                     modified: file.modified,

@@ -2,6 +2,7 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { Clip, ClipsState } from "../state.slint";
 import { ClipDrag } from "../clip_drag_state.slint";
+import { ClipSweep } from "../clip_sweep_state.slint";
 import { ClipMenuState } from "../clip_menu_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
 import { ClipScreen } from "clip_screen.slint";
@@ -53,7 +54,7 @@ export global ClipCards {
 
 /// A clip with its picture, which plays it. The rest of the card only
 /// takes the keyboard, so keys such as Delete reach the clip. The mouse can
-/// carry the whole card to a folder.
+/// carry the whole card to a folder, or select cards after it was held.
 export component ClipCard inherits Rectangle {
     in property <Clip> file;
     /// Several cards of the page can be selected.
@@ -74,7 +75,44 @@ export component ClipCard inherits Rectangle {
         }
     }
 
-    function press(event: PointerEvent) {
+    property <length> pressed-x;
+    property <length> pressed-y;
+    property <bool> is-swept: root.selectable && ClipSweep.touches(root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+    changed is-swept => {
+        // The area is also gone once the mouse is done.
+        if (ClipSweep.active) {
+            ClipsState.sweep(root.file.id, root.is-swept);
+        }
+    }
+    // Cards that scroll into the area never change.
+    Timer {
+        interval: 16ms;
+        running: root.is-swept && !root.file.selected;
+        triggered => { ClipsState.sweep(root.file.id, true); }
+    }
+    hold := Timer {
+        interval: 400ms;
+        running: false;
+        triggered => {
+            self.stop();
+            root.was-dragged = true;
+            focus.focus();
+            ClipSweep.start(root.pressed-x, root.pressed-y, true);
+        }
+    }
+
+    /// `x` and `y` are in the window.
+    function press(event: PointerEvent, x: length, y: length) {
+        root.pressed-x = x;
+        root.pressed-y = y;
+        ClipSweep.stop();
+        if (root.selectable && event.button == PointerEventButton.left && !event.modifiers.control && !event.modifiers.shift) {
+            hold.start();
+            // Counts from now, also if it was running.
+            hold.restart();
+        } else {
+            hold.stop();
+        }
         root.was-dragged = false;
         root.with-control = event.modifiers.control;
         root.with-shift = event.modifiers.shift;
@@ -82,10 +120,15 @@ export component ClipCard inherits Rectangle {
 
     /// `x` and `y` are in the window, the others since the button went down.
     function drag(x: length, y: length, across: length, down: length) {
+        if (ClipSweep.active) {
+            ClipSweep.follow(x, y);
+            return;
+        }
         if (!ClipDrag.active) {
             if (root.was-dragged || max(abs(across), abs(down)) < 6px) {
                 return;
             }
+            hold.stop();
             root.was-dragged = true;
             // For Escape, which ends the drag.
             focus.focus();
@@ -95,6 +138,10 @@ export component ClipCard inherits Rectangle {
     }
 
     function let-go(event: PointerEvent) {
+        if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+            hold.stop();
+            ClipSweep.stop();
+        }
         if (event.kind == PointerEventKind.up) {
             ClipDrag.release();
         } else if (event.kind == PointerEventKind.cancel && ClipDrag.active) {
@@ -181,7 +228,7 @@ export component ClipCard inherits Rectangle {
                 if (event.kind != PointerEventKind.down) {
                     return;
                 }
-                root.press(event);
+                root.press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 if (event.button == PointerEventButton.right) {
                     root.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                 } else {
@@ -246,7 +293,7 @@ export component ClipCard inherits Rectangle {
                             if (event.kind != PointerEventKind.down) {
                                 return;
                             }
-                            root.press(event);
+                            root.press(event, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                             if (event.button == PointerEventButton.right) {
                                 root.open-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                             }

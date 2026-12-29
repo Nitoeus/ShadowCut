@@ -8,6 +8,8 @@ mod controller;
 mod overlay;
 mod plan;
 mod requests;
+mod silence;
+mod storage;
 mod tray;
 
 use std::sync::Arc;

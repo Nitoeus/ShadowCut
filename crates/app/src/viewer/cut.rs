@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use shadowcut_config::CUT;
-use shadowcut_editor::{EditorError, ExportOptions, Limits, SoundLayout};
+use shadowcut_editor::{EditorError, ExportOptions, Limits, Quality, SoundLayout};
 use shadowcut_platform::{new_file, set_sources};
 use slint::ComponentHandle;
 
@@ -70,6 +70,8 @@ fn start(app: &App) {
             height: None,
             fps: export_choices::rate(state.get_fps_choice()),
         },
+        quality: Quality::default(),
+        sound_bitrate: ExportOptions::SOUND_BITRATE,
     };
     state.set_cut_progress(0.0);
     state.set_is_cutting(true);

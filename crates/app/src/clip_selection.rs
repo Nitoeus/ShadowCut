@@ -21,6 +21,8 @@ pub struct Selection {
     paths: RefCell<HashSet<PathBuf>>,
     /// Where the next range starts.
     anchor: RefCell<Option<PathBuf>>,
+    /// Marked before the mouse began to sweep over others.
+    kept: RefCell<HashSet<PathBuf>>,
 }
 
 impl Selection {
@@ -40,6 +42,8 @@ pub fn connect(app: &App) {
     let state = app.ui.global::<ClipsState>();
     state.on_select(|id| with_app(|app| toggle(app, id)));
     state.on_select_to(|id| with_app(|app| select_to(app, id)));
+    state.on_begin_sweep(|adds| with_app(|app| begin_sweep(app, adds)));
+    state.on_sweep(|id, is_in| with_app(|app| sweep(app, id, is_in)));
     state.on_select_all(|| with_app(select_all));
     state.on_select_none(|| with_app(select_none));
 }
@@ -71,6 +75,33 @@ pub fn toggle(app: &App, id: i32) {
     drop(paths);
     folder_selection::select_none(app);
     show(app);
+}
+
+fn begin_sweep(app: &App, adds: bool) {
+    if !adds {
+        select_none(app);
+    }
+    let selection = &app.clips.selection;
+    selection.kept.replace(selection.paths.borrow().clone());
+}
+
+/// Marks a clip while the mouse has it in its area. Those from before stay.
+fn sweep(app: &App, id: i32, is_in: bool) {
+    let Some(file) = file_at(app, id) else {
+        return;
+    };
+    let selection = &app.clips.selection;
+    let has_changed = if is_in {
+        selection.anchor.replace(Some(file.path.clone()));
+        selection.paths.borrow_mut().insert(file.path)
+    } else {
+        !selection.kept.borrow().contains(&file.path)
+            && selection.paths.borrow_mut().remove(&file.path)
+    };
+    if has_changed {
+        folder_selection::select_none(app);
+        show(app);
+    }
 }
 
 /// Marks everything on the page from the last marked clip to this one.

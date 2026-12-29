@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
@@ -63,6 +63,19 @@ pub fn find_program(name: &str) -> Option<PathBuf> {
     processes.into_iter().find_map(process_path)
 }
 
+/// The lowercase names of all running programs, without their extension.
+pub fn running_programs() -> HashSet<String> {
+    let mut names = HashSet::new();
+    for_each_process(|entry| {
+        let length = entry.szExeFile.iter().position(|&unit| unit == 0);
+        let file = String::from_utf16_lossy(&entry.szExeFile[..length.unwrap_or(0)]);
+        if let Some(name) = PathBuf::from(file.to_lowercase()).file_stem() {
+            names.insert(name.to_string_lossy().into_owned());
+        }
+    });
+    names
+}
+
 fn for_each_process(mut action: impl FnMut(&PROCESSENTRY32W)) {
     let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
         return;
@@ -97,5 +110,6 @@ mod tests {
         let found = find_program(&name).unwrap();
         assert_eq!(found.file_name(), own.file_name());
         assert_eq!(find_program("no such program"), None);
+        assert!(running_programs().contains(&name.to_lowercase()));
     }
 }

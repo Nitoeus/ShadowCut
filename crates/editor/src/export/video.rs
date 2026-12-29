@@ -1,11 +1,11 @@
 use shadowcut_media::{
     Area, EncodedPacket, FrameInfo, GpuFramePool, Look, MediaError, MediaReader, Mp4Writer,
-    PictureScaler, TrackFormat, VideoCodec, VideoEncoder, VideoSettings, frame_rate,
+    PictureScaler, RateControl, TrackFormat, VideoCodec, VideoEncoder, VideoSettings, frame_rate,
 };
 
-use super::VIDEO_TRACK;
 use super::budget::Budget;
 use super::limits::Limits;
+use super::{ExportOptions, VIDEO_TRACK};
 use crate::clip::HIGHEST_FPS;
 use crate::error::{EditorError, Result};
 use crate::footage::{Footage, Kind, PlacedClip};
@@ -58,6 +58,10 @@ impl VideoIndex {
         })
     }
 
+    pub fn codec(&self) -> Option<VideoCodec> {
+        self.codec
+    }
+
     /// The last time up to `micros` where a clip can be continued, both in the
     /// footage.
     pub fn keyframe_before(&self, clip: usize, micros: i64) -> i64 {
@@ -74,7 +78,7 @@ impl VideoIndex {
     }
 
     /// Whether every part can be played without the pictures before it.
-    fn can_be_copied(&self, clip: usize, parts: &[Part]) -> bool {
+    pub fn can_be_copied(&self, clip: usize, parts: &[Part]) -> bool {
         let Some(clip) = &self.clips[clip] else {
             return false;
         };
@@ -86,14 +90,14 @@ impl VideoIndex {
         })
     }
     /// Whether the pictures are small enough as they are, and can be shared.
-    fn fits(&self, playlist: &Playlist, budget: Budget) -> bool {
+    pub fn fits(&self, playlist: &Playlist, budget: Budget) -> bool {
         let (bytes, _) = self.amount(playlist);
         let seconds = playlist.length().max(1) as f64 / 1e6;
         self.codec == Some(VideoCodec::H264) && bytes * 8.0 / seconds <= budget.video as f64
     }
 
     /// The bytes and the number of the pictures that remain.
-    fn amount(&self, playlist: &Playlist) -> (f64, f64) {
+    pub fn amount(&self, playlist: &Playlist) -> (f64, f64) {
         let (mut bytes, mut count) = (0.0, 0.0);
         for clip in self.clips.iter().flatten() {
             for part in playlist.parts() {
@@ -121,6 +125,20 @@ impl VideoIndex {
 
     pub fn exceeds(&self, limits: Limits) -> bool {
         limits.change(self.size.1, self.fps())
+    }
+
+    /// Settings that follow the choices of the user.
+    pub fn settings_for(
+        &self,
+        playlist: &Playlist,
+        options: &ExportOptions,
+        budget: Option<Budget>,
+    ) -> Result<VideoSettings> {
+        let limited = options.limits.apply(self.settings(playlist)?);
+        Ok(match budget {
+            Some(budget) => budget.limit(limited),
+            None => options.quality().apply(limited),
+        })
     }
 
     /// Settings that keep the quality of what remains.
@@ -159,7 +177,7 @@ impl VideoExport {
         index: &VideoIndex,
         playlist: &Playlist,
         copied: Option<usize>,
-        (budget, limits): (Option<Budget>, Limits),
+        (options, budget): (&ExportOptions, Option<Budget>),
     ) -> Result<Self> {
         let parts = playlist.joined();
         let fits = |clip: &usize| {
@@ -170,11 +188,9 @@ impl VideoExport {
             let copy = VideoCopy::open(&footage.clips()[clip], parts)?;
             return Ok(Self::Copy(copy));
         }
-        let mut settings = limits.apply(index.settings(playlist)?);
-        if let Some(budget) = budget {
-            settings = budget.limit(settings);
-        }
-        let encode = VideoEncode::open(footage, &settings, playlist)?;
+        let settings = index.settings_for(playlist, options, budget)?;
+        let rate = options.quality().rate;
+        let encode = VideoEncode::open(footage, &settings, rate, playlist)?;
         Ok(Self::Encode(Box::new(encode)))
     }
 
@@ -300,14 +316,19 @@ pub(super) struct VideoEncode {
 }
 
 impl VideoEncode {
-    fn open(footage: &Footage, settings: &VideoSettings, playlist: &Playlist) -> Result<Self> {
+    fn open(
+        footage: &Footage,
+        settings: &VideoSettings,
+        rate: RateControl,
+        playlist: &Playlist,
+    ) -> Result<Self> {
         let gpu = graphics_card()?;
         let size = (settings.width, settings.height);
         let pool = GpuFramePool::new(&gpu.device, size.0, size.1)?;
         Ok(Self {
             source: VideoSource::open(&gpu, footage)?,
             scaler: PictureScaler::new(&gpu.device, &gpu.context, size)?,
-            encoder: VideoEncoder::for_file(settings, &pool)?,
+            encoder: VideoEncoder::for_file(settings, rate, &pool)?,
             pool,
             size,
             fps: i64::from(settings.fps),

@@ -5,8 +5,6 @@ import { MarkView } from "components/mark_sign.slint";
 import { SoundKind } from "theme.slint";
 import { Clip } from "state.slint";
 
-/// Why the user wants to leave although something is not saved.
-export enum Leaving { no, to-clips, close-window }
 
 /// What the mouse would grab on the timeline.
 export enum Pointer { arrow, edge, fade }
@@ -142,7 +140,7 @@ export global EditorState {
     in property <bool> is-playing;
     in property <string> time;
     in property <string> total;
-    in-out property <Leaving> leaving: Leaving.no;
+
 
     in property <float> playhead;
     /// Where the new clip ends. Sounds behind it are not heard.
@@ -230,7 +228,7 @@ export global EditorState {
     callback resized();
 
     callback leave();
-    callback leave-anyway();
+
 
     callback toggle-play();
     callback step(forward: bool, is-long: bool);
@@ -334,9 +332,6 @@ export global AddClipState {
 }
 
 export global ExportState {
-    in-out property <bool> visible;
-    in property <bool> running;
-    in property <float> progress;
     in property <string> new-length;
     /// Writes no picture.
     in-out property <bool> sound-only;
@@ -357,15 +352,49 @@ export global ExportState {
     in-out property <int> fps-choice;
     in property <[bool]> useless-heights;
     in property <[bool]> useless-rates;
+    /// Original, sharing, small, or what the user chose.
+    in-out property <int> preset;
+    /// The first codec is that of the clip, whose place is `source-codec`.
+    in-out property <int> codec-choice;
+    in property <int> source-codec;
+    /// Of the picture. 0 keeps the quality of the clip.
+    in-out property <int> mbps;
+    in property <int> source-mbps;
+    /// Every second gets the same amount of data.
+    in-out property <bool> constant-rate;
+    in-out property <int> sound-quality: 2;
+    /// What the file will be, or nothing if that is not known.
+    in property <string> estimated-size;
+    in property <string> estimated-specs;
     /// The picture cannot stay as it is.
-    out property <bool> encodes: !root.can-copy || root.size-choice != 0
+    out property <bool> encodes: !root.can-copy || root.size-choice != 0 || root.mbps != 0
+        || (root.codec-choice != 0 && root.codec-choice != root.source-codec)
         || (root.height-choice != 0 && !root.useless-heights[root.height-choice])
         || (root.fps-choice != 0 && !root.useless-rates[root.fps-choice]);
     in-out property <bool> options-visible;
 
     /// A choice was made and must be remembered.
     callback changed();
+    /// A slider moves, which is not remembered yet.
+    callback update-size();
     callback open-options();
     callback start();
-    callback cancel();
+
+    /// Makes the choices that a preset stands for.
+    public function apply-preset(preset: int) {
+        root.preset = preset;
+        if (preset == 3) {
+            return;
+        }
+        root.size-choice = 0;
+        root.constant-rate = false;
+        root.codec-choice = preset;
+        root.mbps = preset == 0 ? 0 : preset == 1 ? 12 : 6;
+        root.height-choice = preset == 0 || root.useless-heights[2] ? 0 : 2;
+        root.fps-choice = preset == 0 || root.useless-rates[2] ? 0 : 2;
+        root.sound-quality = preset == 0 ? 2 : preset == 1 ? 1 : 0;
+        if (preset == 0) {
+            root.only-copy = true;
+        }
+    }
 }

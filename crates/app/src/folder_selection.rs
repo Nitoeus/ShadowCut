@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use slint::{ComponentHandle, Model, VecModel};
 
 use crate::app::{App, in_window, with_app};
+use crate::clip_bin;
 use crate::clip_files::{self, ClipFile};
 use crate::clip_library::Game;
 use crate::clip_selection;
@@ -198,16 +199,17 @@ fn delete(app: &App) {
     }
     select_none(app);
     editor::change_files(app, clips.clone(), move || {
-        let mut result = shell::recycle_all(&clips);
+        let (moves, mut result) = clip_bin::recycle_all(&clips);
         let mut kept = Vec::new();
         for folder in folders.iter().filter(|folder| folder.is_dir()) {
             if !clip_files::is_empty(folder) {
                 kept.push(folder.file_name().unwrap_or_default().to_owned());
                 continue;
             }
-            result = result.and(shell::recycle(folder));
+            result = result.and(shell::recycle(folder).map(drop));
         }
         in_window(move |app| {
+            clip_bin::deleted(app, moves);
             // A clip that could not go already has its own message.
             if result.is_ok() && !kept.is_empty() {
                 let names: Vec<_> = kept.iter().map(|name| name.to_string_lossy()).collect();

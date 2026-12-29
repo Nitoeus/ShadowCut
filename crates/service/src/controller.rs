@@ -8,13 +8,15 @@ use shadowcut_config::{MicrophoneMode, RECORDING, REPLAY, Settings, SettingsStor
 use shadowcut_engine::{EngineError, MicrophoneGate, Session};
 use shadowcut_input::KeyChange;
 use shadowcut_platform::{
-    add_mark, fullscreen_app, new_file, release_unused_memory, steam_name, time_since_boot,
-    without_engine,
+    add_mark, fullscreen_app, new_file, release_unused_memory, running_programs, steam_name,
+    time_since_boot, without_engine,
 };
 use shadowcut_protocol::{Notice, NoticeKind, Status};
 
 use crate::autostart;
-use crate::plan::{needs_restart, pick_display, session_settings};
+use crate::plan::{needs_restart, pick_display, session_settings, texts};
+use crate::silence::Silence;
+use crate::storage::StorageWatch;
 
 /// Waits this long before trying again after capturing failed.
 const RETRY_DELAY: Duration = Duration::from_secs(5);
@@ -31,6 +33,7 @@ pub struct Controller {
     status: Mutex<Status>,
     recording_since: Mutex<Option<Instant>>,
     gate: MicrophoneGate,
+    storage: Mutex<StorageWatch>,
 }
 
 struct State {
@@ -41,6 +44,7 @@ struct State {
     retry_at: Option<Instant>,
     /// When memory that was only needed for starting or ending is given back.
     release_at: Option<Instant>,
+    silence: Silence,
 }
 
 struct Active {
@@ -60,10 +64,12 @@ impl Controller {
                 is_outdated: false,
                 retry_at: None,
                 release_at: None,
+                silence: Silence::default(),
             }),
             status: Mutex::new(Status::default()),
             recording_since: Mutex::new(None),
             gate,
+            storage: Mutex::default(),
         })
     }
 
@@ -147,31 +153,34 @@ impl Controller {
 
     pub fn stop_recording(&self) -> Result<()> {
         let mut state = lock(&self.state);
-        if lock(&self.recording_since).take().is_none() {
+        let Some(started) = lock(&self.recording_since).take() else {
             return Err(EngineError::NotRecording.into());
-        }
+        };
+        let silent = silent_apps(&mut state, started.elapsed());
         let result = state
             .session
             .as_ref()
             .ok_or(EngineError::NotRecording)
             .and_then(|active| active.session.stop_recording());
         self.update_session(&mut state);
-        self.report_saved(NoticeKind::RecordingSaved, result.map_err(Into::into))
+        let result = result.map_err(Into::into);
+        self.report_saved(NoticeKind::RecordingSaved, result, silent)
     }
 
     pub fn save_replay(&self) -> Result<()> {
-        let state = lock(&self.state);
+        let mut state = lock(&self.state);
+        let length = Duration::from_secs(state.settings.replay.seconds.into());
         let result = state
             .session
             .as_ref()
             .ok_or_else(|| EngineError::ReplayOff.into())
             .and_then(|active| {
                 let path = self.new_file(&state.settings, REPLAY)?;
-                let length = Duration::from_secs(state.settings.replay.seconds.into());
                 active.session.save_replay(&path, length)?;
                 Ok(path)
             });
-        self.report_saved(NoticeKind::ReplaySaved, result)
+        let silent = silent_apps(&mut state, length);
+        self.report_saved(NoticeKind::ReplaySaved, result, silent)
     }
 
     /// Marks this moment in the running recording. Does nothing without one.
@@ -236,6 +245,24 @@ impl Controller {
             state.release_at = None;
             release_unused_memory();
         }
+        let settings = state.settings.clone();
+        // Looking through the folder must not hold up a recording.
+        drop(state);
+        self.watch_storage(&settings);
+    }
+
+    fn watch_storage(&self, settings: &Settings) {
+        let Some((kind, size)) = lock(&self.storage).check(settings) else {
+            return;
+        };
+        let texts = texts(settings);
+        let key = if kind == NoticeKind::DiskLow {
+            "notice.disk_low_detail"
+        } else {
+            "notice.clips_limit_detail"
+        };
+        let detail = texts.with(key, "size", &texts.size(size));
+        self.notify_with(kind, Some(detail), None);
     }
 
     pub fn shut_down(&self) {
@@ -305,10 +332,17 @@ impl Controller {
             .with_context(|| format!("could not use {}", settings.output_folder.display()))
     }
 
-    fn report_saved(&self, kind: NoticeKind, result: Result<PathBuf>) -> Result<()> {
+    /// `silent` tells about apps that are missing in the file.
+    fn report_saved(
+        &self,
+        kind: NoticeKind,
+        result: Result<PathBuf>,
+        silent: Option<String>,
+    ) -> Result<()> {
         match result {
             Ok(path) => {
-                self.notify(kind, None, Some(path));
+                lock(&self.storage).clip_saved();
+                self.notify_with(kind, silent, Some(path));
                 Ok(())
             }
             Err(error) => {
@@ -332,6 +366,18 @@ impl Controller {
             file,
         });
     }
+}
+
+/// Tells which chosen apps run but made no sound during the last `length`.
+fn silent_apps(state: &mut State, length: Duration) -> Option<String> {
+    let active = state.session.as_ref()?;
+    let apps = active.session.heard_apps(length);
+    if apps.is_empty() {
+        return None;
+    }
+    let silent = state.silence.news(&apps, &running_programs());
+    let texts = texts(&state.settings);
+    (!silent.is_empty()).then(|| texts.with("notice.app_silent", "app", &silent.join(", ")))
 }
 
 /// Such as `0:01:05`.

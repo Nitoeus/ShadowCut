@@ -69,6 +69,8 @@ pub enum NoticeKind {
     SoundMissing,
     MomentMarked,
     MarkFailed,
+    DiskLow,
+    ClipsLimit,
 }
 
 impl NoticeKind {
@@ -84,6 +86,8 @@ impl NoticeKind {
             Self::SoundMissing => "notice.sound_missing",
             Self::MomentMarked => "notice.moment_marked",
             Self::MarkFailed => "notice.mark_failed",
+            Self::DiskLow => "notice.disk_low",
+            Self::ClipsLimit => "notice.clips_limit",
         }
     }
 
@@ -95,6 +99,8 @@ impl NoticeKind {
                 | Self::SaveFailed
                 | Self::SoundMissing
                 | Self::MarkFailed
+                | Self::DiskLow
+                | Self::ClipsLimit
         )
     }
 }

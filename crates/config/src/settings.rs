@@ -9,6 +9,8 @@ use crate::tracks::TrackId;
 const FPS_RANGE: RangeInclusive<u32> = 24..=240;
 const HEIGHT_RANGE: RangeInclusive<u32> = 360..=4320;
 const BITRATE_RANGE: RangeInclusive<u32> = 2..=200;
+/// Enough for fast scenes with HEVC.
+const SMALL_MBPS: u32 = 15;
 const REPLAY_RANGE: RangeInclusive<u32> = 15..=1200;
 
 /// Virtual key codes, as defined by Windows.
@@ -29,6 +31,8 @@ pub struct Settings {
     /// Tells above games that something was recorded.
     pub show_notices: bool,
     pub output_folder: PathBuf,
+    /// Tells the user when the clips need more than this many gigabytes.
+    pub clips_limit_gb: Option<u32>,
     pub video: VideoConfig,
     pub replay: ReplayConfig,
     pub audio: AudioConfig,
@@ -45,6 +49,8 @@ pub struct VideoConfig {
     pub height: Option<u32>,
     pub fps: u32,
     pub bitrate_mbps: u32,
+    /// Records with HEVC and few bits, whatever is chosen above.
+    pub small_files: bool,
     pub show_cursor: bool,
 }
 
@@ -174,6 +180,7 @@ impl Default for Settings {
             start_with_windows: false,
             show_notices: true,
             output_folder: videos_folder().join(app_name()),
+            clips_limit_gb: None,
             video: VideoConfig::default(),
             replay: ReplayConfig::default(),
             audio: AudioConfig::default(),
@@ -190,7 +197,28 @@ impl Default for VideoConfig {
             height: None,
             fps: 60,
             bitrate_mbps: 40,
+            small_files: false,
             show_cursor: true,
+        }
+    }
+}
+
+impl VideoConfig {
+    /// The codec that recordings really get.
+    pub fn used_codec(&self) -> Codec {
+        if self.small_files {
+            Codec::Hevc
+        } else {
+            self.codec
+        }
+    }
+
+    /// The same for the bitrate.
+    pub fn used_mbps(&self) -> u32 {
+        if self.small_files {
+            self.bitrate_mbps.min(SMALL_MBPS)
+        } else {
+            self.bitrate_mbps
         }
     }
 }
@@ -241,6 +269,16 @@ mod tests {
         assert_eq!(settings.video.fps, 144);
         assert_eq!(settings.video.bitrate_mbps, 40);
         assert_eq!(settings.audio, AudioConfig::default());
+    }
+
+    #[test]
+    fn small_files_keep_the_choice_of_the_user() {
+        let mut video = VideoConfig::default();
+        assert_eq!((video.used_codec(), video.used_mbps()), (Codec::H264, 40));
+        video.small_files = true;
+        assert_eq!((video.used_codec(), video.used_mbps()), (Codec::Hevc, 15));
+        video.bitrate_mbps = 8;
+        assert_eq!(video.used_mbps(), 8);
     }
 
     #[test]

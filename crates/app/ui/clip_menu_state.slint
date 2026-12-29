@@ -1,6 +1,6 @@
 import { MenuKind, OpenMenu } from "components/menu.slint";
 
-export enum ClipAction { edit, play, show-in-folder, copy, use-as-cover, toggle-favourite }
+export enum ClipAction { edit, play, show-in-folder, copy, use-as-cover, toggle-favourite, add-to-editor, shrink }
 
 /// What must be answered before a clip changes.
 export enum ClipQuestion { none, rename, delete, delete-originals, remove-draft, new-folder, delete-folders }
@@ -22,6 +22,11 @@ export global ClipMenuState {
     /// Renaming takes the clip out of a folder that all games shared.
     in property <bool> moves;
     in-out property <ClipQuestion> question: ClipQuestion.none;
+
+    /// Deleted clips can come back.
+    in property <bool> can-undo-delete;
+    /// Nothing was edited since, so Ctrl + Z is meant for the deleted clips.
+    in property <bool> deleted-last;
 
     out property <int> chosen-clip: -1;
     /// The clip whose menu or question is open, or -1. Afterwards it gets the
@@ -48,6 +53,8 @@ export global ClipMenuState {
     callback run(action: ClipAction);
     callback rename(name: string);
     callback delete();
+    /// Brings the clips back that were deleted last.
+    callback undo-delete();
     callback remove-draft();
     callback reset-cover();
     callback create-folder(name: string, moves: bool);

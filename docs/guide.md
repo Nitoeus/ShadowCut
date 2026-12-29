@@ -46,6 +46,14 @@ The menu leads to three pages:
     copy.
   - Ctrl + click or the check mark selects several clips, Shift + click everything up to
     one, Ctrl + A all of them, and Escape none. They then move, copy and delete together.
+  - Holding a clip and then pulling the mouse, or drawing a box from an empty place, also
+    selects several. The bar above adds all of them to the editor, or moves, copies or
+    deletes them.
+  - Ctrl + Z or "Undo" brings deleted clips back to their folder, for the last 20
+    deletions since the window was opened.
+  - "Shrink" in the right-click menu writes a small copy of a clip (HEVC, at most 1080p and
+    60 FPS). The clip itself stays.
+  - Hold the row of folders and pull it left or right to scroll.
   - Folders are selected in the same way. Delete moves their clips to the recycle bin after
     a question. A folder that also has other files in it stays.
   - Right-click a clip, or click its three dots, to move it to a folder, copy its
@@ -59,6 +67,11 @@ The menu leads to three pages:
   everything else. Below "General", the live previews and the colors of the games can be
   switched off. In a narrow window it is a line of icons at the top. Drag the
   audio tracks by the dots to change their order in the file.
+  - "Small files" in the video settings records HEVC with at most 15 Mbps.
+  - "Limit for clips" tells you when they need more room than that. There is also a warning
+    with less than 5 GB left on the drive. Nothing is deleted by itself.
+  - If an app that you chose is open but cannot be heard in a clip, a message says so after
+    saving.
 
 Videos are saved in the `ShadowCut` folder of the Windows video library, unless
 another folder is chosen. Every game has its own folder there, next to those that the
@@ -128,8 +141,10 @@ choices are remembered.
 ## Cut a clip
 
 The scissors on a clip open the editor. The folders are on the left, with
-the open clip marked. Click a clip there to open it, or drag it sideways to another folder
-or to the timeline, which adds it to the end. The buttons next to "Play" lead to the
+the open clip marked and the size of every clip. While the mouse rests on a clip, a larger
+preview plays next to it without sound. Click a clip there to open it, or drag it to another
+folder or to the timeline, which adds it to the end. "Add to timeline" in the right-click
+menu does the same. The buttons next to "Play" lead to the
 previous and the next clip of the same list, and "Delete clip" moves the open one to the
 recycle bin after a question. Every piece has its number, name and length above its
 picture, in another color than its neighbors.
@@ -138,7 +153,8 @@ Above the list, "Clips" shows recordings and replays, and "Cut" what was cut fro
 
 Hold a clip in the list and pull up or down to select all clips on the way; the list scrolls
 along at its edges. Ctrl + click adds a single one, Shift + click everything up to it, and
-Escape lets go of them. Buttons below the list then move, copy or delete them, and dragging
+Escape lets go of them. Buttons below the list then add them to the timeline, or move, copy
+or delete them, and dragging
 one of them carries all. Delete does the same as the button while clips are marked.
 
 Move the video right in the preview: the wheel brings it closer to where the mouse is,
@@ -218,15 +234,24 @@ deleted, the draft still opens and names what is missing.
 Changes are kept as a draft on their own, so an edit can be continued another day.
 Undo then leads back to the original clip. The draft ends with the export.
 
+Above the timeline is the estimated size of the new file, which follows the edit.
+
 "Export" writes a new file to the folder of the game at once; the original stays as it is.
+You can edit another clip in the meantime: further exports wait in line, and the bar at the
+bottom shows the progress and stops them. Until then, their clips cannot be deleted or moved.
 Afterwards, buttons play the new clip, copy its file or show it in its folder.
 "Options" next to it decides how, and is remembered in `export.json`:
 
 - **Picture:** a fast copy without loss (the default), whose parts may start up to one
   second earlier, or exactly where you cut, encoded again if necessary. Zoomed clips, and
   pieces of different clips, are always encoded again.
-- **File size:** as it is, or at most 10, 25 or 50 MB. All sounds are then in one track.
-- **Resolution and FPS:** as they are, or at most 1440p, 1080p or 720p with 60 or 30
+- **Preset:** "Original" changes nothing, "Sharing" uses H.264 and "Small" HEVC, both with at
+  most 1080p and 60 FPS. "Custom" is whatever you choose below.
+- **Codec, bitrate and its mode:** as in the clip, or H.264 or HEVC with 2 to 60 Mbps,
+  variable or constant. The estimated size is shown at the bottom.
+- **File size:** as it is, or at most 10, 25 or 50 MB. All sounds are then in one track, and
+  codec and bitrate are chosen for you.
+- **Resolution and FPS:** as they are, or at most 1440p, 1080p, 720p or 480p with 120, 60 or 30
   pictures per second. The picture is then encoded again, and never enlarged.
 - **Sound:** all in one track, for sharing, or each in its own, for further editing.
 

@@ -42,6 +42,22 @@ pub fn start(
     })
 }
 
+/// Like [`start`], for a whole clip that only gets smaller.
+pub fn start_smaller(
+    clip: PathBuf,
+    options: ExportOptions,
+    target: PathBuf,
+    on_progress: impl Fn(f32) + Send + 'static,
+    on_end: impl FnOnce(Result<(), EditorError>, PathBuf) + Send + 'static,
+) -> ExportJob {
+    run(on_progress, move |progress| {
+        let result = Footage::read(std::slice::from_ref(&clip)).and_then(|footage| {
+            export(&footage, &footage.unchanged(), &options, &target, progress)
+        });
+        on_end(result, target);
+    })
+}
+
 /// Like [`start`], for files that only have sound. Reports all of them.
 pub fn start_sounds(
     footage: Footage,

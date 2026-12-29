@@ -39,7 +39,7 @@ pub use picture_reader::{Picture, PictureReader};
 pub use picture_scaler::PictureScaler;
 pub use png::write_png;
 pub use reader::{FrameInfo, MediaReader, frame_rate};
-pub use settings::{AudioFormat, VideoCodec, VideoSettings};
+pub use settings::{AudioFormat, RateControl, VideoCodec, VideoSettings};
 pub use sound_file::{SoundFile, SoundFormat};
 pub use track_format::TrackFormat;
 pub use video_decoder::{DecodedFrame, VideoDecoder};

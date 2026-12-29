@@ -38,9 +38,10 @@ export enum ChoiceId {
     microphone,
     microphone-device,
     language,
+    clips-limit,
 }
 
-export enum ToggleId { replay, others, cursor, autostart, notices }
+export enum ToggleId { replay, others, cursor, autostart, notices, small-files }
 
 export enum HotkeyId { none, record, replay, microphone, mark }
 
@@ -81,6 +82,9 @@ export global SettingsState {
     /// The chosen one is not connected.
     in property <bool> microphone-missing;
     in property <Choice> language;
+    in property <Choice> clips-limit;
+    /// The codec and the bitrate are chosen for small files.
+    in property <bool> small-files;
 
     in property <bool> replay-enabled;
     in property <int> replay-seconds;
@@ -224,6 +228,11 @@ export global ClipsState {
     callback select(id: int);
     /// Selects everything from the last selected clip to this one.
     callback select-to(id: int);
+    /// The mouse starts to select everything that it goes over. `adds` keeps
+    /// what is selected.
+    callback begin-sweep(adds: bool);
+    /// A clip is among them now, or no longer.
+    callback sweep(id: int, is-in: bool);
     callback select-all();
     callback select-none();
     /// The same for folders. Clips and folders are never selected together.

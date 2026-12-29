@@ -31,7 +31,8 @@ pub use crop::Crop;
 pub use edit::{ClipEdit, LOUDEST, TrackEdit};
 pub use error::{EditorError, Result};
 pub use export::{
-    ExportOptions, Limits, SoundFileOptions, SoundLayout, can_copy, can_fit, export, export_sounds,
+    Estimate, Estimator, ExportOptions, Limits, Quality, SoundFileOptions, SoundLayout, can_copy,
+    can_fit, export, export_sounds,
 };
 pub use footage::{Footage, SavedClip};
 pub use history::{Gesture, History};
@@ -39,7 +40,7 @@ pub use old_edit::SavedEdit;
 pub use piece::{Item, PicturePiece, SoundPiece};
 pub use player::{Player, PlayerEvent, Position};
 pub use playlist::{Part, Playlist};
-pub use shadowcut_media::{Colors, SoundFormat};
+pub use shadowcut_media::{Colors, RateControl, SoundFormat, VideoCodec};
 pub use spans::Span;
 pub use still::save_still;
 pub use style::{Fade, Style};

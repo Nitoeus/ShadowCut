@@ -1,6 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { AddClipState, EditorState } from "../editor_state.slint";
+import { AddClipState, EditorState, ExportState } from "../editor_state.slint";
 import { Slider } from "slider.slint";
 import { ToolButton } from "tool_button.slint";
 
@@ -70,13 +70,46 @@ component ToolGroup inherits Rectangle {
     }
 }
 
+/// How large the new file will be. Leads to what decides that.
+component ExportSize inherits ToolGroup {
+    accessible-role: button;
+    accessible-label: Texts.get("export.estimate") + ": " + ExportState.estimated-size;
+    accessible-action-default => { ExportState.open-options(); }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { ExportState.open-options(); }
+        HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            spacing: 6px;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("../icons/export.svg");
+                    colorize: touch.has-hover ? Theme.text : Theme.text-muted;
+                    width: 16px;
+                    height: 16px;
+                }
+            }
+            Text {
+                text: ExportState.estimated-size;
+                color: Theme.text;
+                font-size: Theme.font-small;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
 /// Changes pieces on the left, and the look of the timeline on the right.
 export component TimelineTools inherits HorizontalLayout {
     /// The sliders for what is chosen are here, unless they have a panel.
     in property <bool> has-sliders;
     property <bool> has-zoom: EditorState.selected-zoom >= 0;
     property <bool> has-selection: EditorState.selected-count > 0;
-    property <bool> only-icons: root.width < 1000px;
+    property <bool> only-icons: root.width < 1110px;
     property <bool> is-narrow: root.width < 640px;
     property <length> slider: root.is-narrow ? 36px : 84px;
     /// How many times closer than the whole timeline.
@@ -169,6 +202,7 @@ export component TimelineTools inherits HorizontalLayout {
     }
     HorizontalLayout {
         spacing: root.is-narrow ? 1px : Theme.space-s;
+        if !root.is-narrow && !ExportState.sound-only && ExportState.estimated-size != "": ExportSize { }
         if root.has-sliders && root.has-zoom: ToolSlider {
             icon: @image-url("../icons/closer.svg");
             slider-width: root.slider;

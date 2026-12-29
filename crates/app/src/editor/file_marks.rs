@@ -16,6 +16,8 @@ pub struct FileMarks {
     anchor: RefCell<Option<PathBuf>>,
     /// Marked before the mouse began to sweep over others.
     kept: RefCell<Vec<PathBuf>>,
+    /// The same, also if the sweep replaces them.
+    before: RefCell<Vec<PathBuf>>,
     is_sweeping: Cell<bool>,
 }
 
@@ -23,6 +25,7 @@ pub fn connect(app: &App) {
     let state = app.ui.global::<FilesState>();
     state.on_sweep(|from, to, adds| with_app(|app| sweep(app, from, to, adds)));
     state.on_sweep_done(|| with_app(|app| app.editor.files.marks.is_sweeping.set(false)));
+    state.on_sweep_cancel(|| with_app(cancel));
     state.on_mark(|id| with_app(|app| mark(app, id)));
     state.on_mark_to(|id| with_app(|app| mark_to(app, id)));
 }
@@ -31,11 +34,9 @@ pub fn connect(app: &App) {
 fn sweep(app: &App, from: i32, to: i32, adds: bool) {
     let marks = &app.editor.files.marks;
     if !marks.is_sweeping.replace(true) {
-        let kept = if adds {
-            clip_selection::paths(app)
-        } else {
-            Vec::new()
-        };
+        let before = clip_selection::paths(app);
+        let kept = if adds { before.clone() } else { Vec::new() };
+        marks.before.replace(before);
         marks.kept.replace(kept);
         let start = usize::try_from(from).ok();
         let row = start.and_then(|row| app.editor.files.rows().row_data(row));
@@ -44,6 +45,13 @@ fn sweep(app: &App, from: i32, to: i32, adds: bool) {
     let mut paths = marks.kept.borrow().clone();
     paths.extend(between(app, from, to));
     clip_selection::replace(app, paths);
+}
+
+fn cancel(app: &App) {
+    let marks = &app.editor.files.marks;
+    if marks.is_sweeping.replace(false) {
+        clip_selection::replace(app, marks.before.take());
+    }
 }
 
 fn mark(app: &App, id: i32) {

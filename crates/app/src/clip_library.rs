@@ -82,10 +82,6 @@ impl SortOrder {
         place.unwrap_or(0) as i32
     }
 
-    pub fn is_by_size(self) -> bool {
-        matches!(self, Self::Largest | Self::Smallest)
-    }
-
     /// Whether clips of the same day stay together.
     pub fn is_by_time(self) -> bool {
         matches!(self, Self::Newest | Self::Oldest)

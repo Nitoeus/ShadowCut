@@ -7,7 +7,7 @@ use crate::error::{Result, check};
 use crate::ffmpeg::{CodecContext, Packet, rational};
 use crate::gpu_frames::{GpuFrame, GpuFramePool};
 use crate::packet::EncodedPacket;
-use crate::settings::VideoSettings;
+use crate::settings::{RateControl, VideoSettings};
 use crate::track_format::TrackFormat;
 
 /// Encodes frames from video memory with the GPU's dedicated encoder.
@@ -22,16 +22,29 @@ const FILE_DELAY: &CStr = c"8";
 impl VideoEncoder {
     /// Returns every frame as soon as possible, for recording.
     pub fn new(settings: &VideoSettings, pool: &GpuFramePool) -> Result<Self> {
-        Self::open(settings, pool, c"0")
+        Self::open(settings, pool, RateControl::Variable, c"0")
     }
 
     /// Finishes a whole file sooner, but returns its frames later.
-    pub fn for_file(settings: &VideoSettings, pool: &GpuFramePool) -> Result<Self> {
-        Self::open(settings, pool, FILE_DELAY)
+    pub fn for_file(
+        settings: &VideoSettings,
+        rate: RateControl,
+        pool: &GpuFramePool,
+    ) -> Result<Self> {
+        Self::open(settings, pool, rate, FILE_DELAY)
     }
 
-    fn open(settings: &VideoSettings, pool: &GpuFramePool, delay: &CStr) -> Result<Self> {
+    fn open(
+        settings: &VideoSettings,
+        pool: &GpuFramePool,
+        rate: RateControl,
+        delay: &CStr,
+    ) -> Result<Self> {
         let codec = settings.codec;
+        let peak = match rate {
+            RateControl::Variable => settings.peak_bitrate(),
+            RateControl::Constant => settings.bitrate,
+        };
         let (mut context, encoder) =
             CodecContext::for_encoder(codec.encoder_name(), codec.label())?;
         // SAFETY: the context is valid and not opened yet.
@@ -44,7 +57,7 @@ impl VideoEncoder {
             (*raw).pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_D3D11;
             (*raw).sw_pix_fmt = ff::AVPixelFormat::AV_PIX_FMT_NV12;
             (*raw).bit_rate = settings.bitrate as i64;
-            (*raw).rc_max_rate = settings.peak_bitrate() as i64;
+            (*raw).rc_max_rate = peak as i64;
             (*raw).rc_buffer_size = i32::try_from(settings.bitrate * 2).unwrap_or(i32::MAX);
             // One keyframe per second keeps seeking and cutting quick.
             (*raw).gop_size = settings.fps as i32;
@@ -57,7 +70,7 @@ impl VideoEncoder {
             (*raw).hw_frames_ctx = pool.context().new_ref();
         }
         context.set_option(c"preset", settings.preset())?;
-        context.set_option(c"rc", c"vbr")?;
+        context.set_option(c"rc", rate.option())?;
         // Lookahead and temporal AQ run on the same GPU cores as the game.
         context.set_option(c"rc-lookahead", c"0")?;
         context.set_option(c"delay", delay)?;

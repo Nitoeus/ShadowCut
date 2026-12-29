@@ -6,6 +6,8 @@ use crate::ui::ChoiceId;
 
 const HEIGHTS: [u32; 5] = [2160, 1440, 1080, 720, 480];
 const FPS: [u32; 5] = [30, 60, 120, 144, 240];
+/// How many gigabytes the clips may need before the user is told.
+const CLIP_LIMITS: [u32; 6] = [10, 25, 50, 100, 250, 500];
 const BITRATES: [u32; 10] = [8, 15, 20, 30, 40, 50, 60, 80, 100, 150];
 
 /// One line of a list, with the settings that choosing it results in.
@@ -38,13 +40,14 @@ impl Choices<'_> {
             ChoiceId::Microphone => self.microphone_modes(),
             ChoiceId::MicrophoneDevice => self.microphone_devices(),
             ChoiceId::Language => self.languages(),
+            ChoiceId::ClipsLimit => self.clips_limits(),
         }
     }
 
     /// The size of a recording, roughly, because it depends on the picture.
     pub fn estimated_size(&self, seconds: u32) -> String {
         const STEP: u64 = 10 << 20;
-        let mbps = f64::from(self.settings.video.bitrate_mbps);
+        let mbps = f64::from(self.settings.video.used_mbps());
         let bytes = mbps * 1e6 / 8.0 * f64::from(seconds);
         self.texts.size((bytes as u64).div_ceil(STEP) * STEP)
     }
@@ -95,7 +98,7 @@ impl Choices<'_> {
         });
         let rates = [
             format!("{} FPS", video.fps),
-            format!("{} Mbps", video.bitrate_mbps),
+            format!("{} Mbps", video.used_mbps()),
         ];
         size.into_iter().chain(rates).collect()
     }
@@ -168,6 +171,19 @@ impl Choices<'_> {
             })
         });
         std::iter::once(system).chain(others).collect()
+    }
+
+    fn clips_limits(&self) -> Vec<Entry> {
+        let none = self.text("settings.clips_limit_none", |settings| {
+            settings.clips_limit_gb = None;
+        });
+        let limits = with_current(&CLIP_LIMITS, self.settings.clips_limit_gb);
+        let limits = limits.into_iter().map(|limit| {
+            self.entry(format!("{limit} GB"), |settings| {
+                settings.clips_limit_gb = Some(limit);
+            })
+        });
+        std::iter::once(none).chain(limits).collect()
     }
 
     fn numbers(
@@ -288,6 +304,7 @@ mod tests {
             ChoiceId::Microphone,
             ChoiceId::MicrophoneDevice,
             ChoiceId::Language,
+            ChoiceId::ClipsLimit,
         ] {
             assert!(labels(&Settings::default(), id).1.is_some(), "{id:?}");
         }

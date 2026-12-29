@@ -29,6 +29,23 @@ component FolderTile inherits Rectangle {
     callback mark();
     callback mark-to();
     callback delete-wanted();
+    /// The mouse holds the tile and moves the whole row by this distance.
+    callback pulled(distance: length);
+    callback let-go();
+
+    property <bool> was-pulled;
+    /// In the window, because the tile itself moves with the row.
+    property <length> pressed-x;
+    property <length> last-x;
+
+    function pull(x: length) {
+        if (!root.was-pulled && abs(x - root.pressed-x) < 6px) {
+            return;
+        }
+        root.was-pulled = true;
+        root.pulled(x - root.last-x);
+        root.last-x = x;
+    }
 
     property <bool> is-marking: ClipsState.selected-folders > 0;
     property <bool> with-control;
@@ -176,10 +193,25 @@ component FolderTile inherits Rectangle {
         }
     }
     touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.press(); }
+        mouse-cursor: self.pressed && root.was-pulled ? grabbing : pointer;
+        clicked => {
+            if (!root.was-pulled) {
+                root.press();
+            }
+        }
+        moved => {
+            if (self.pressed) {
+                root.pull(self.absolute-position.x + self.mouse-x);
+            }
+        }
         pointer-event(event) => {
+            if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                root.let-go();
+            }
             if (event.kind == PointerEventKind.down) {
+                root.was-pulled = false;
+                root.pressed-x = self.absolute-position.x + self.mouse-x;
+                root.last-x = root.pressed-x;
                 root.with-control = event.modifiers.control;
                 root.with-shift = event.modifiers.shift;
             }
@@ -236,6 +268,13 @@ export component FolderRow inherits TouchArea {
 
     /// Where the row is going, which may take a moment.
     property <length> goal;
+    /// The mouse holds the row, which then follows without delay.
+    property <bool> is-held;
+
+    function pull(distance: length) {
+        root.is-held = true;
+        root.scroll-to(root.goal + distance);
+    }
 
     function scroll-to(x: length) {
         root.goal = max(root.furthest, min(0px, x));
@@ -297,7 +336,7 @@ export component FolderRow inherits TouchArea {
         content-width: (ClipsState.games.length + 1) * root.pitch - ClipDrag.tile-gap;
         content-height: self.height;
         // Carried clips pull the row themselves, step by step.
-        animate content-x { duration: ClipDrag.active ? 0ms : Theme.calm; easing: ease-out; }
+        animate content-x { duration: ClipDrag.active || root.is-held ? 0ms : Theme.calm; easing: ease-out; }
 
         FolderTile {
             x: 0;
@@ -307,6 +346,8 @@ export component FolderRow inherits TouchArea {
             icon: @image-url("../icons/clips.svg");
             selected: ClipsState.game == "";
             clicked => { ClipsState.open-game(""); }
+            pulled(distance) => { root.pull(distance); }
+            let-go => { root.is-held = false; }
             changed has-focus => {
                 if (self.has-focus) {
                     root.reveal(0);
@@ -330,6 +371,8 @@ export component FolderRow inherits TouchArea {
             mark-to => { ClipsState.select-folders-to(game.key); }
             delete-wanted => { ClipMenuState.ask-delete-folders(game.key); }
             clicked => { ClipsState.open-game(game.key); }
+            pulled(distance) => { root.pull(distance); }
+            let-go => { root.is-held = false; }
             menu-wanted(x, y, by-key) => { ClipMenuState.open-game(game.key, x, y, by-key); }
             changed has-focus => {
                 if (self.has-focus) {

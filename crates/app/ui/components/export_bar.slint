@@ -1,0 +1,111 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ExportQueue } from "../export_queue_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { Dialog } from "dialog.slint";
+
+/// How far the new clips are, below every page.
+export component ExportBar inherits Rectangle {
+    property <bool> compact: root.width < 720px;
+
+    height: 44px;
+    vertical-stretch: 0;
+    background: Theme.chrome;
+
+    HorizontalLayout {
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-m;
+        spacing: Theme.space-m;
+        Text {
+            text: ExportQueue.title;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: root.width * 0.4;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Rectangle {
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.control;
+                accessible-role: progress-indicator;
+                accessible-label: ExportQueue.title;
+                accessible-value: round(ExportQueue.progress * 100);
+                Rectangle {
+                    x: 0;
+                    width: parent.width * ExportQueue.progress;
+                    border-radius: 3px;
+                    background: Theme.accent;
+                }
+            }
+        }
+        // Equally wide for all values, so nothing moves with it.
+        Text {
+            width: 40px;
+            text: round(ExportQueue.progress * 100) + "%";
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        if ExportQueue.waiting > 0: Text {
+            text: ExportQueue.waiting-text;
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/close.svg");
+                text: root.compact ? "" : Texts.get("export.cancel");
+                label: Texts.get("export.cancel");
+                clicked => { ExportQueue.cancel(); }
+            }
+        }
+        if ExportQueue.waiting > 0: VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/stop.svg");
+                text: root.compact ? "" : Texts.get("export.cancel_all");
+                label: Texts.get("export.cancel_all");
+                clicked => { ExportQueue.cancel-all(); }
+            }
+        }
+    }
+}
+
+/// Asks before the window closes although something is not ready.
+export component CloseDialog inherits Dialog {
+    title: Texts.get("editor.leave_confirm");
+
+    Text {
+        text: Texts.get("editor.leave_hint");
+        color: Theme.text-muted;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        alignment: end;
+        AppButton {
+            text: Texts.get("editor.stay");
+            clicked => { ExportQueue.asks-to-close = false; }
+        }
+        AppButton {
+            kind: ButtonKind.danger;
+            text: Texts.get("editor.leave");
+            clicked => {
+                if (!root.closing) {
+                    ExportQueue.close-anyway();
+                }
+            }
+        }
+    }
+}

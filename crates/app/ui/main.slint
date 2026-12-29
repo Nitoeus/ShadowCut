@@ -4,6 +4,8 @@ import { AppState, ClipsState, Page, SettingsState, Toast } from "state.slint";
 import { AddClipState, EditorState, ExportState } from "editor_state.slint";
 import { ClipDrag } from "clip_drag_state.slint";
 import { LivePreview, LookState } from "look_state.slint";
+import { ExportQueue } from "export_queue_state.slint";
+import { CloseDialog, ExportBar } from "components/export_bar.slint";
 import { FilesState } from "files_state.slint";
 import { ClipMenuState } from "clip_menu_state.slint";
 import { ClipMenus } from "components/clip_menus.slint";
@@ -24,7 +26,7 @@ import { ViewerPage } from "pages/viewer.slint";
 import { PreviewSound, ViewerState } from "viewer_state.slint";
 import { UpdateState } from "update_state.slint";
 
-export { AddClipState, AppState, ClipDrag, ClipMenuState, ClipsState, EditorState, ExportState, FilesState, LivePreview, LookState, OpenMenu, PreviewSound, SettingsState, Texts, Theme, TitleBar, Toast, UpdateState, ViewerState }
+export { AddClipState, AppState, ClipDrag, ClipMenuState, ClipsState, EditorState, ExportQueue, ExportState, FilesState, LivePreview, LookState, OpenMenu, PreviewSound, SettingsState, Texts, Theme, TitleBar, Toast, UpdateState, ViewerState }
 
 export component MainWindow inherits Window {
     /// Different for a copy with its own profile.
@@ -81,10 +83,13 @@ export component MainWindow inherits Window {
                 y: parent.height - self.height - Theme.space-l - (AppState.page != Page.viewer ? 0px : ViewerState.controls-height + 12px) + self.offset;
             }
         }
+        if ExportQueue.busy && !ViewerState.is-full-screen: ExportBar { }
     }
     pieces := Linger { wanted: OpenMenu.kind == MenuKind.pieces; }
     if pieces.present: PieceMenu { closing: !pieces.wanted; }
     ClipMenus { }
+    asks := Linger { wanted: ExportQueue.asks-to-close; }
+    if asks.present: CloseDialog { closing: !asks.wanted; }
     if TitleBar.joined && !ViewerState.is-full-screen: WindowButtons {
         x: root.width - self.width;
         y: 0;

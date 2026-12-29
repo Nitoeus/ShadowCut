@@ -3,6 +3,7 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipsState } from "../state.slint";
 import { LivePreview } from "../look_state.slint";
+import { ClipSweep } from "../clip_sweep_state.slint";
 import { AppButton, ButtonKind } from "../components/button.slint";
 import { ClipCard, ClipCards } from "../components/clip_card.slint";
 import { FolderRow } from "../components/folder_row.slint";
@@ -26,6 +27,16 @@ component ClipGrid inherits ListView {
     property <int> columns: root.inner < 560px ? 2 : max(3, floor((root.inner + root.gap) / (270px + root.gap)));
     property <length> card-width: (root.inner - (root.columns - 1) * root.gap) / root.columns;
     property <string> folder: ClipsState.game;
+    property <length> last-y;
+    /// How far the mouse is from the edges while it selects.
+    property <length> above: ClipSweep.to-y - root.absolute-position.y;
+    property <length> below: root.height - root.above;
+
+    out property <bool> pulls: ClipSweep.active && ClipSweep.height > 6px && (root.above < 24px || root.below < 24px);
+
+    public function pull() {
+        root.content-y = min(0px, max(min(0px, root.visible-height - root.content-height), root.content-y + (root.above < 24px ? 9px : -9px)));
+    }
 
     init => { ClipsState.fit(root.columns); }
     changed columns => { ClipsState.fit(root.columns); }
@@ -34,6 +45,8 @@ component ClipGrid inherits ListView {
     // The card may be gone without telling.
     changed content-y => {
         LivePreview.stop();
+        ClipSweep.scrolled(root.content-y - root.last-y);
+        root.last-y = root.content-y;
         root.moved-on();
     }
 
@@ -158,6 +171,8 @@ export component ClipsPage inherits Rectangle {
     // The clip or folder with the keyboard was replaced, and with it all keys
     // are lost.
     changed listed => {
+        // The card that the mouse holds was replaced, too.
+        ClipSweep.stop();
         if (!root.has-dialog && ClipsState.key-holders > 0) {
             root.take-keys();
         }
@@ -178,7 +193,12 @@ export component ClipsPage inherits Rectangle {
     // Keys reach this after a focused clip or folder did not want them.
     keys := FocusScope {
         key-pressed(event) => {
+            if (event.modifiers.control && event.text == "z" && ClipMenuState.can-undo-delete) {
+                ClipMenuState.undo-delete();
+                return accept;
+            }
             if (event.text == Key.Escape && root.is-selecting) {
+                ClipSweep.stop();
                 root.let-go();
                 return accept;
             }
@@ -208,11 +228,38 @@ export component ClipsPage inherits Rectangle {
 
         // Below everything else, so it only gets what nothing else wanted.
         TouchArea {
+            property <bool> was-swept;
+            property <bool> is-left;
+            property <bool> adds;
+
             clicked => {
-                root.let-go();
+                if (!self.was-swept) {
+                    root.let-go();
+                }
                 keys.focus();
             }
+            moved => {
+                if (!self.is-left || root.is-empty) {
+                    return;
+                }
+                if (!self.was-swept && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) >= 6px) {
+                    self.was-swept = true;
+                    ClipSweep.start(self.absolute-position.x + self.pressed-x, self.absolute-position.y + self.pressed-y, self.adds);
+                }
+                if (self.was-swept) {
+                    ClipSweep.follow(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
             pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    ClipSweep.stop();
+                    self.was-swept = false;
+                    self.is-left = event.button == PointerEventButton.left;
+                    self.adds = event.modifiers.control || event.modifiers.shift;
+                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    self.is-left = false;
+                    ClipSweep.stop();
+                }
                 if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
                     OpenMenu.show(MenuKind.clips-page, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
                 }
@@ -269,7 +316,13 @@ export component ClipsPage inherits Rectangle {
             }
             if !root.is-empty: Rectangle {
                 vertical-stretch: 1;
-                ClipGrid {
+                // More clips come in while the mouse is at an edge.
+                Timer {
+                    interval: 16ms;
+                    running: grid.pulls;
+                    triggered => { grid.pull(); }
+                }
+                grid := ClipGrid {
                     y: (1 - renewal.progress) * Theme.rise;
                     width: 100%;
                     height: 100%;
@@ -287,5 +340,13 @@ export component ClipsPage inherits Rectangle {
                 }
             }
         }
+    }
+    if ClipSweep.active && max(ClipSweep.width, ClipSweep.height) > 6px: Rectangle {
+        x: ClipSweep.left - root.absolute-position.x;
+        y: ClipSweep.top - root.absolute-position.y;
+        width: ClipSweep.width;
+        height: ClipSweep.height;
+        border-radius: 4px;
+        background: Theme.accent.with-alpha(0.18);
     }
 }

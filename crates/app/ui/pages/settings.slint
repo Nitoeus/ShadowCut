@@ -87,6 +87,14 @@ component QualityCard inherits Card {
     title: Texts.get("video.quality");
     remark: SettingsState.size-per-minute;
 
+    ToggleRow {
+        title: Texts.get("video.small_files");
+        hint: Texts.get("video.small_files_hint");
+        icon: @image-url("../icons/clips.svg");
+        id: ToggleId.small-files;
+        on: SettingsState.small-files;
+    }
+    Divider { }
     ChoiceRow {
         title: Texts.get("video.resolution");
         icon: @image-url("../icons/monitor.svg");
@@ -101,16 +109,16 @@ component QualityCard inherits Card {
         id: ChoiceId.fps;
         choice: SettingsState.fps;
     }
-    Divider { }
-    ChoiceRow {
+    if !SettingsState.small-files: Divider { }
+    if !SettingsState.small-files: ChoiceRow {
         title: Texts.get("video.bitrate");
         hint: Texts.get("video.bitrate_hint");
         icon: @image-url("../icons/picture.svg");
         id: ChoiceId.bitrate;
         choice: SettingsState.bitrate;
     }
-    Divider { }
-    ChoiceRow {
+    if !SettingsState.small-files: Divider { }
+    if !SettingsState.small-files: ChoiceRow {
         title: Texts.get("video.codec");
         hint: Texts.get("video.codec_hint");
         icon: @image-url("../icons/clips.svg");
@@ -223,6 +231,14 @@ component GeneralCard inherits Card {
             text: Texts.get("settings.folder_change");
             clicked => { SettingsState.change-folder(); }
         }
+    }
+    Divider { }
+    ChoiceRow {
+        title: Texts.get("settings.clips_limit");
+        hint: Texts.get("settings.clips_limit_hint");
+        icon: @image-url("../icons/clips.svg");
+        id: ChoiceId.clips-limit;
+        choice: SettingsState.clips-limit;
     }
     Divider { }
     ToggleRow {

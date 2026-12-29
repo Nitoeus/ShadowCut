@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
-use shadowcut_editor::{ClipEdit, ExportOptions, Footage, Item, Limits, SoundLayout, Span, export};
+use shadowcut_editor::{
+    ClipEdit, Estimator, ExportOptions, Footage, Item, Limits, Quality, RateControl, SoundLayout,
+    Span, VideoCodec, export,
+};
 
 /// Cuts a clip the way the editor does and reports how long that takes.
 ///
@@ -51,11 +54,41 @@ pub fn run(
             height: options.contains("720p").then_some(720),
             fps: options.contains("30fps").then_some(30),
         },
+        quality: quality(options)?,
+        sound_bitrate: ExportOptions::SOUND_BITRATE,
     };
+    let estimate = Estimator::read(&footage)?.estimate(&edit, &options)?;
+    println!(
+        "Expected {:.1} MB, {:?}",
+        estimate.bytes as f64 / 1e6,
+        estimate.video
+    );
     let start = Instant::now();
     export(&footage, &edit, &options, target, |_| true)?;
     println!("Finished in {:.2} s", start.elapsed().as_secs_f64());
+    println!(
+        "Written {:.1} MB",
+        std::fs::metadata(target)?.len() as f64 / 1e6
+    );
     Ok(())
+}
+
+/// Reads options such as `mixed-hevc-6mbps-cbr`.
+fn quality(options: &str) -> Result<Quality> {
+    let mut quality = Quality::default();
+    for option in options.split('-') {
+        match option {
+            "h264" => quality.codec = Some(VideoCodec::H264),
+            "hevc" => quality.codec = Some(VideoCodec::Hevc),
+            "cbr" => quality.rate = RateControl::Constant,
+            _ => {
+                if let Some(mbps) = option.strip_suffix("mbps") {
+                    quality.bitrate = Some(mbps.parse::<u64>()? * 1_000_000);
+                }
+            }
+        }
+    }
+    Ok(quality)
 }
 
 /// Builds the clip from copies, in any order, and removes what was there.

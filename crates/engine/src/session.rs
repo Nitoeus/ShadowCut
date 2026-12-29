@@ -11,6 +11,8 @@ use crate::audio_pipeline::{
 use crate::error::{EngineError, Result};
 use crate::outputs::Outputs;
 use crate::replay::{ReplayBuffer, ReplaySettings};
+use crate::router::TrackSource;
+use crate::routing::AppFilter;
 use crate::video_pipeline::{FrameCounts, PreparedVideo, VideoPipeline};
 
 /// The first track of every file.
@@ -35,6 +37,8 @@ pub struct Session {
     video: VideoPipeline,
     audio: AudioPipeline,
     outputs: Outputs,
+    /// The tracks of chosen apps, with their names.
+    apps: Vec<(usize, String)>,
 }
 
 impl Session {
@@ -54,6 +58,12 @@ impl Session {
             .transpose()?;
         let outputs = Outputs::new(formats, replay);
 
+        let tracks = settings.tracks.iter().enumerate();
+        let apps = tracks
+            .filter(|(_, track)| matches!(track.source, TrackSource::Apps(AppFilter::Named(_))))
+            .map(|(index, track)| (index, track.name.clone()))
+            .collect();
+
         let start = time_since_boot();
         let audio = audio.start(start, VIDEO_TRACK + 1, &outputs);
         let video = video.start(&gpu, display, settings.show_cursor, start, &outputs)?;
@@ -62,6 +72,7 @@ impl Session {
             video,
             audio,
             outputs,
+            apps,
         })
     }
 
@@ -74,6 +85,14 @@ impl Session {
     /// How capturing is going so far.
     pub fn frames(&self) -> FrameCounts {
         self.video.counts()
+    }
+
+    /// Chosen apps, and whether they made a sound during the last `length`.
+    pub fn heard_apps(&self, length: Duration) -> Vec<(&str, bool)> {
+        let since = self.elapsed().saturating_sub(length);
+        let apps = self.apps.iter();
+        apps.map(|(track, name)| (name.as_str(), self.audio.was_heard(*track, since)))
+            .collect()
     }
 
     /// Problems since the last call that did not stop the session.

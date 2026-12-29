@@ -1,7 +1,9 @@
 //! Writes the new clip to a file.
 
 mod budget;
+mod estimate;
 mod limits;
+mod quality;
 mod sound;
 mod sound_file;
 mod video;
@@ -17,10 +19,12 @@ use crate::piece::Item;
 use crate::playlist::Playlist;
 use crate::spans::Span;
 use budget::Budget;
+pub use estimate::{Estimate, Estimator};
 pub use limits::Limits;
+pub use quality::Quality;
 use sound::SoundExport;
 pub use sound_file::{SoundFileOptions, export_sounds};
-use video::VideoExport;
+use video::{VideoExport, VideoIndex};
 
 /// The first track of every file.
 const VIDEO_TRACK: usize = 0;
@@ -54,6 +58,22 @@ pub struct ExportOptions {
     pub largest: Option<u64>,
     /// Larger or faster pictures are encoded again.
     pub limits: Limits,
+    /// Ignored with a largest size, which decides that itself.
+    pub quality: Quality,
+    /// Bits per second of every track, unless there is a largest size.
+    pub sound_bitrate: u64,
+}
+
+impl ExportOptions {
+    /// More than the recordings have, because encoding twice costs quality.
+    pub const SOUND_BITRATE: u64 = 256_000;
+
+    fn quality(&self) -> Quality {
+        match self.largest {
+            Some(_) => Quality::default(),
+            None => self.quality,
+        }
+    }
 }
 
 /// Whether the picture can stay as it is. Zooms and styles change it, and
@@ -61,6 +81,12 @@ pub struct ExportOptions {
 pub fn can_copy(edit: &ClipEdit) -> bool {
     let is_plain = edit.pictures().iter().all(|piece| piece.style.is_plain());
     edit.only_clip().is_some() && is_plain && !edit.has_visible_zoom()
+}
+
+/// The clip whose picture can stay as it is with these options.
+fn unchanged_clip(edit: &ClipEdit, index: &VideoIndex, options: &ExportOptions) -> Option<usize> {
+    let changes = index.exceeds(options.limits) || options.quality().change(index.codec());
+    edit.only_clip().filter(|_| can_copy(edit) && !changes)
 }
 
 /// Whether a clip of this many microseconds can be recognized in a file of this
@@ -123,10 +149,8 @@ fn write(
     target: &Path,
     progress: &mut impl FnMut(f32) -> bool,
 ) -> Result<()> {
-    let index = video::VideoIndex::read(source)?;
-    let clip = edit
-        .only_clip()
-        .filter(|_| can_copy(edit) && !index.exceeds(options.limits));
+    let index = VideoIndex::read(source)?;
+    let clip = unchanged_clip(edit, &index, options);
     let edit = match clip {
         Some(clip) if options.only_copy => {
             &from_keyframes(edit, |time| index.keyframe_before(clip, time))
@@ -134,7 +158,7 @@ fn write(
         _ => edit,
     };
     let playlist = Playlist::new(edit);
-    let mut video = VideoExport::open(source, &index, &playlist, clip, (budget, options.limits))?;
+    let mut video = VideoExport::open(source, &index, &playlist, clip, (options, budget))?;
     let mut sound = SoundExport::open(source, edit, options, budget)?;
     let mut tracks = vec![video.format()?];
     tracks.extend(sound.formats()?);

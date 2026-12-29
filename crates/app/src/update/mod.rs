@@ -14,9 +14,10 @@ use slint::ComponentHandle;
 
 use self::version::Version;
 use crate::app::{App, in_window, with_app};
+use crate::export_queue;
 use crate::service;
 use crate::shell;
-use crate::ui::{AppState, ExportState, UpdateStage, UpdateState};
+use crate::ui::{AppState, UpdateStage, UpdateState};
 
 /// Opening the window is more important.
 const FIRST_LOOK: Duration = Duration::from_secs(5);
@@ -92,8 +93,7 @@ fn install(app: &App) {
         });
         return;
     }
-    let is_busy =
-        app.ui.global::<AppState>().get_recording() || app.ui.global::<ExportState>().get_running();
+    let is_busy = app.ui.global::<AppState>().get_recording() || export_queue::is_busy(app);
     if is_busy {
         app.toasts.info(app, "update.busy", "update.busy_hint");
         return;

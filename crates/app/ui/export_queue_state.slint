@@ -1,0 +1,18 @@
+/// The new clips that are written one after another, while the user goes on.
+export global ExportQueue {
+    in property <bool> busy;
+    /// Which one is written now.
+    in property <string> title;
+    in property <float> progress;
+    in property <int> waiting;
+    /// Such as `2 waiting`.
+    in property <string> waiting-text;
+    /// The window should close although they are not ready.
+    in-out property <bool> asks-to-close;
+
+    /// Stops the one that is written now.
+    callback cancel();
+    callback cancel-all();
+    /// Stops all of them and closes the window.
+    callback close-anyway();
+}

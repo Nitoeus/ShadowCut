@@ -1,0 +1,43 @@
+import { Theme } from "../theme.slint";
+import { FilesState } from "../files_state.slint";
+import { LivePreview } from "../look_state.slint";
+import { ClipPicture } from "clip_picture.slint";
+import { Floating } from "floating.slint";
+import { Entrance } from "transition.slint";
+
+/// Shows a clip of the list larger, and plays it without sound.
+export component ClipPopup inherits Floating {
+    property <bool> is-live: LivePreview.clip == FilesState.peeked && LivePreview.picture.width > 0;
+
+    height: content.preferred-height;
+    opacity: entrance.progress;
+
+    entrance := Entrance { }
+    content := VerticalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-s;
+        ClipPicture {
+            height: (root.width - 2 * Theme.space-s) * 9 / 16;
+            source: root.is-live ? LivePreview.picture : FilesState.peek-picture;
+            icon: @image-url("../icons/clips.svg");
+        }
+        VerticalLayout {
+            padding-left: Theme.space-xs;
+            padding-right: Theme.space-xs;
+            padding-bottom: Theme.space-xs;
+            Text {
+                text: FilesState.peek-title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: FilesState.peek-details;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+    }
+}

@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use slint::{ComponentHandle, SharedString};
 
 use crate::app::{App, in_window, with_app};
+use crate::clip_bin;
 use crate::clip_files::ClipFile;
 use crate::clip_library::game_key;
 use crate::clip_moves::Move;
@@ -15,6 +16,7 @@ use crate::clips_page::{self, run};
 use crate::covers;
 use crate::drafts::DraftStore;
 use crate::editor;
+use crate::export_queue;
 use crate::shell;
 use crate::ui::{ClipAction, ClipMenuState};
 use crate::viewer;
@@ -38,13 +40,17 @@ pub fn connect(app: &App) {
         with_app(|app| {
             let paths = chosen_paths(app);
             editor::change_files(app, paths.clone(), move || {
-                let deleted = shell::recycle_all(&paths);
+                let (moves, result) = clip_bin::recycle_all(&paths);
                 // Some may be gone even if there was a problem.
-                in_window(clips_page::refresh);
-                (Vec::new(), deleted)
+                in_window(|app| {
+                    clip_bin::deleted(app, moves);
+                    clips_page::refresh(app);
+                });
+                (Vec::new(), result)
             });
         });
     });
+    state.on_undo_delete(|| with_app(clip_bin::undo));
     state.on_remove_draft(|| {
         with_app(|app| {
             let paths = chosen_paths(app);
@@ -128,6 +134,11 @@ fn run_action(app: &App, action: ClipAction) {
         }
         ClipAction::ShowInFolder => for_chosen(app, |file| shell::show_in_folder(&file.path)),
         ClipAction::Copy => copy(chosen_paths(app)),
+        ClipAction::AddToEditor => editor::add_chosen(app),
+        ClipAction::Shrink => {
+            let files = app.clips.chosen.borrow().clone();
+            export_queue::shrink(app, &files);
+        }
         ClipAction::ToggleFavourite => clips_page::toggle_favourites(app, &chosen_paths(app)),
 
         ClipAction::UseAsCover => for_chosen(app, |file| {

@@ -42,7 +42,7 @@ Usage:
   shadowcut-probe long <file> [minutes]
   shadowcut-probe repeat <file> [same options as impact]
   shadowcut-probe play <clip> [seconds]
-  shadowcut-probe cut <clip> <file> <kept seconds> [mixed|separate][-copy][-fit<megabytes>] [sound:change]...";
+  shadowcut-probe cut <clip> <file> <kept seconds> [mixed|separate][-copy][-720p][-30fps][-h264|-hevc][-<n>mbps][-cbr][-fit<megabytes>] [sound:change]...";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();

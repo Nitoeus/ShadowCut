@@ -5,6 +5,7 @@ import { ClipsState } from "../state.slint";
 import { ClipDrag } from "../clip_drag_state.slint";
 import { ClipAction, ClipMenuState } from "../clip_menu_state.slint";
 import { FilesState } from "../files_state.slint";
+import { LivePreview } from "../look_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
 import { FileEntry } from "file_entry.slint";
 import { Segments } from "segments.slint";
@@ -45,6 +46,15 @@ component MarkedBar inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 6px;
+            SettingTile {
+                icon: @image-url("../icons/add.svg");
+                text: Texts.get("clips.add_short");
+                label: Texts.get("clips.add_to_timeline");
+                clicked => {
+                    ClipMenuState.use-selected();
+                    ClipMenuState.run(ClipAction.add-to-editor);
+                }
+            }
             move := SettingTile {
                 icon: @image-url("../icons/folder.svg");
                 text: Texts.get("files.move");
@@ -74,7 +84,8 @@ component MarkedBar inherits Rectangle {
 }
 
 /// All folders below each other. The clips of the open one follow it. The mouse
-/// marks clips when it is pulled up or down, and carries them otherwise.
+/// marks clips when it is pulled up or down within the list, and carries them
+/// otherwise.
 export component FilesPanel inherits Rectangle {
     property <Pull> pull;
     /// The row where the mouse went down.
@@ -127,6 +138,36 @@ export component FilesPanel inherits Rectangle {
         }
     }
 
+    /// Whoever leaves the list with a clip wants to put it somewhere else.
+    function carry-out() {
+        if (root.pull == Pull.sweep && root.pressed-row < FilesState.rows.length && !FilesState.rows[root.pressed-row].is-folder
+            && (touch.mouse-x > touch.width + 24px || touch.absolute-position.y + touch.mouse-y >= ClipDrag.timeline-y)) {
+            FilesState.sweep-cancel();
+            root.pull = Pull.carry;
+            ClipDrag.start(FilesState.rows[root.pressed-row].id);
+        }
+    }
+
+    function hide-peek() {
+        rest.stop();
+        if (FilesState.peeked >= 0) {
+            FilesState.peeked = -1;
+            LivePreview.stop();
+        }
+    }
+
+    rest := Timer {
+        interval: 500ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if (touch.hovered >= 0 && touch.hovered < FilesState.rows.length && !FilesState.rows[touch.hovered].is-folder) {
+                FilesState.peek-y = list.absolute-position.y + list.content-y + (touch.hovered + 0.5) * FilesState.row-height;
+                FilesState.peek(FilesState.rows[touch.hovered].id);
+            }
+        }
+    }
+
     function click() {
         if (root.pressed-row >= FilesState.rows.length) {
             ClipsState.select-none();
@@ -151,6 +192,7 @@ export component FilesPanel inherits Rectangle {
     property <int> revealed: FilesState.revealed;
     init => {
         FilesState.panel-width = self.width;
+        FilesState.peeked = -1;
         root.tell-place();
         root.reveal();
     }
@@ -162,7 +204,10 @@ export component FilesPanel inherits Rectangle {
         root.tell-place();
         root.reveal();
     }
-    changed scrolled => { root.tell-place(); }
+    changed scrolled => {
+        root.tell-place();
+        root.hide-peek();
+    }
     changed revealed => { root.reveal(); }
 
     property <int> tab: FilesState.tab;
@@ -183,6 +228,10 @@ export component FilesPanel inherits Rectangle {
             if (event.text == Key.Escape && ClipDrag.active) {
                 ClipDrag.cancel();
                 root.pull = Pull.nothing;
+                return accept;
+            }
+            if (event.modifiers.control && event.text == "z" && ClipMenuState.can-undo-delete) {
+                ClipMenuState.undo-delete();
                 return accept;
             }
             if (ClipsState.selected-count == 0) {
@@ -237,10 +286,20 @@ export component FilesPanel inherits Rectangle {
         touch := TouchArea {
             property <int> hovered: self.has-hover && root.pull == Pull.none ? root.row-at(self.mouse-y) : -1;
 
+            changed hovered => {
+                root.hide-peek();
+                if (self.hovered >= 0) {
+                    rest.start();
+                    // Counts from now, also if it was running.
+                    rest.restart();
+                }
+            }
+
             vertical-stretch: 1;
             mouse-cursor: self.hovered >= 0 && self.hovered < FilesState.rows.length ? pointer : default;
             moved => {
                 root.start-pull();
+                root.carry-out();
                 if (root.pull == Pull.sweep) {
                     root.sweep();
                 } else if (root.pull == Pull.carry && ClipDrag.active) {
@@ -254,6 +313,7 @@ export component FilesPanel inherits Rectangle {
             }
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down) {
+                    root.hide-peek();
                     root.pull = Pull.none;
                     root.pressed-row = root.row-at(self.mouse-y);
                     root.adds = event.modifiers.control;

@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use shadowcut_config::PICTURE;
 use shadowcut_editor::{
-    ClipEdit, ClipInfo, Excerpt, Footage, Gesture, Item, Peaks, Player, Position, Span, save_still,
+    ClipEdit, ClipInfo, Estimator, Excerpt, Footage, Gesture, Item, Peaks, Player, Position, Span,
+    save_still,
 };
 use shadowcut_platform::new_picture;
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode};
@@ -17,12 +18,12 @@ use super::settings::stop_typing;
 use super::timeline::{Scene, Timeline};
 use super::view::{View, exact_clock};
 use super::zooms::ChosenZoom;
-use super::{in_session, next_id, player_link, with_session};
+use super::{export_panel, in_session, next_id, player_link, with_session};
 use crate::app::App;
 use crate::app_colors;
+use crate::clip_bin;
 use crate::clips_page;
 use crate::drafts::{Draft, DraftStore};
-use crate::export_job::ExportJob;
 use crate::preview_sound;
 use crate::sound_look::SoundLook;
 use crate::ui::{EditorState, MenuKind, OpenMenu, SoundKind};
@@ -77,9 +78,11 @@ pub struct Session {
     timeline: Timeline,
     pause: Timer,
     draft_pause: Timer,
+    size_pause: Timer,
     waveforms: Requests,
     thumbnails: Requests,
-    pub export: Option<ExportJob>,
+    /// Nothing until the footage was read.
+    pub(super) estimator: Option<Estimator>,
 }
 
 impl Session {
@@ -114,9 +117,10 @@ impl Session {
             project,
             pause: Timer::default(),
             draft_pause: Timer::default(),
+            size_pause: Timer::default(),
             waveforms: Requests::default(),
             thumbnails: Requests::default(),
-            export: None,
+            estimator: None,
         };
         session.set_playing(app, false);
         session.footage_changed(app);
@@ -134,6 +138,7 @@ impl Session {
         self.marks = marks::read(&self.project.footage);
         app_colors::learn(app, self.app_names());
         loading::waveforms(self.id, self.footage().clone(), &self.waveforms);
+        export_panel::read_footage(app, self);
         self.view_changed(app);
     }
 
@@ -180,10 +185,6 @@ impl Session {
 
     pub fn edit(&self) -> &ClipEdit {
         self.project.history.current()
-    }
-
-    pub fn is_exporting(&self) -> bool {
-        self.export.is_some()
     }
 
     /// Everything in `edit` is now in a file of its own.
@@ -503,6 +504,10 @@ impl Session {
     }
 
     pub(super) fn edit_changed(&mut self, app: &App) {
+        clip_bin::edited(app);
+        self.size_pause.start(TimerMode::SingleShot, PAUSE, || {
+            with_session(export_panel::edit_changed);
+        });
         let edit = self.project.history.current();
         self.player.set_edit(match self.solo {
             Some(sound) => edit.with_only(sound),

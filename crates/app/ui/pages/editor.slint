@@ -2,12 +2,13 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { AppState, ClipsState, Page } from "../state.slint";
 import { ExportOptions } from "../components/export_options.slint";
-import { AddClipState, EditorState, ExportState, Leaving } from "../editor_state.slint";
+import { AddClipState, EditorState, ExportState } from "../editor_state.slint";
+import { ClipPopup } from "../components/clip_popup.slint";
 import { EditorHeader } from "../components/editor_header.slint";
 import { AppButton, ButtonKind } from "../components/button.slint";
 import { Card, IconBadge } from "../components/layout.slint";
 import { ShortcutsDialog } from "../components/shortcuts.slint";
-import { Dialog } from "../components/dialog.slint";
+
 import { Timeline } from "../components/timeline.slint";
 import { TimelineTools } from "../components/timeline_tools.slint";
 import { Transport } from "../components/transport.slint";
@@ -23,80 +24,6 @@ import { LookState } from "../look_state.slint";
 import { Linger } from "../components/transition.slint";
 import { AddClipDialog } from "../components/add_clip.slint";
 
-/// How far the export is.
-component ExportDialog inherits Dialog {
-    title: Texts.get("editor.export");
-
-    HorizontalLayout {
-        spacing: Theme.space-s;
-        Text {
-            text: Texts.get("editor.new_length");
-            color: Theme.text-muted;
-            font-size: Theme.font-body;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        Text {
-            text: ExportState.new-length;
-            color: Theme.text;
-            font-size: Theme.font-body;
-            font-weight: 600;
-        }
-    }
-    Rectangle {
-        height: 6px;
-        border-radius: 3px;
-        background: Theme.control;
-        accessible-role: progress-indicator;
-        accessible-label: Texts.get("editor.export");
-        accessible-value: round(ExportState.progress * 100);
-        Rectangle {
-            x: 0;
-            width: parent.width * ExportState.progress;
-            border-radius: 3px;
-            background: Theme.accent;
-        }
-    }
-    HorizontalLayout {
-        alignment: end;
-        AppButton {
-            text: Texts.get("clips.delete_no");
-            clicked => {
-                if (!root.closing) {
-                    ExportState.cancel();
-                }
-            }
-        }
-    }
-}
-component LeaveDialog inherits Dialog {
-    title: Texts.get("editor.leave_confirm");
-
-    Text {
-        text: Texts.get("editor.leave_hint");
-        color: Theme.text-muted;
-        font-size: Theme.font-body;
-        wrap: word-wrap;
-    }
-    HorizontalLayout {
-        spacing: Theme.space-s;
-        alignment: end;
-        AppButton {
-            text: Texts.get("editor.stay");
-            clicked => { EditorState.leaving = Leaving.no; }
-        }
-        AppButton {
-            kind: ButtonKind.danger;
-            text: Texts.get("editor.leave");
-            clicked => {
-                if (!root.closing) {
-                    EditorState.leave-anyway();
-                }
-            }
-        }
-    }
-}
-
 export component EditorPage inherits Rectangle {
     property <bool> compact: root.width < 720px;
     property <bool> shows-keys;
@@ -108,23 +35,19 @@ export component EditorPage inherits Rectangle {
     property <length> properties-width: max(230px, min(LookState.properties-width <= 0px ? 310px : LookState.properties-width,
         460px, root.width - (FilesState.visible ? root.files-width : 0px) - 420px));
     property <int> typing-ended: EditorState.typing-ended;
-    property <bool> has-dialog: OpenMenu.kind != MenuKind.none || ClipMenuState.question != ClipQuestion.none || ExportState.visible || ExportState.options-visible || AddClipState.visible || EditorState.leaving != Leaving.no || root.shows-keys;
+    property <bool> has-dialog: OpenMenu.kind != MenuKind.none || ClipMenuState.question != ClipQuestion.none || ExportState.options-visible || AddClipState.visible || root.shows-keys;
 
     function close-dialog() {
         if (OpenMenu.kind != MenuKind.none) {
             OpenMenu.close();
         } else if (ClipMenuState.question != ClipQuestion.none) {
             ClipMenuState.question = ClipQuestion.none;
-        } else if (EditorState.leaving != Leaving.no) {
-            EditorState.leaving = Leaving.no;
         } else if (ExportState.options-visible) {
             ExportState.options-visible = false;
         } else if (AddClipState.visible) {
             AddClipState.visible = false;
-        } else if (root.shows-keys) {
-            root.shows-keys = false;
         } else {
-            ExportState.cancel();
+            root.shows-keys = false;
         }
     }
 
@@ -156,7 +79,9 @@ export component EditorPage inherits Rectangle {
                     EditorState.redo();
                     return accept;
                 }
-                if (event.text == "z") {
+                if (event.text == "z" && ClipMenuState.deleted-last) {
+                    ClipMenuState.undo-delete();
+                } else if (event.text == "z") {
                     EditorState.undo();
                 } else if (event.text == "a") {
                     EditorState.select-all();
@@ -377,17 +302,21 @@ export component EditorPage inherits Rectangle {
         }
     }
 
+    if FilesState.peeked >= 0 && FilesState.visible && !root.compact && !root.has-dialog: ClipPopup {
+        x: min(root.width - self.width - Theme.space-l, ClipDrag.files-x - root.absolute-position.x + ClipDrag.files-width + Theme.space-l);
+        y: max(Theme.space-l, min(root.height - self.height - Theme.space-l, FilesState.peek-y - root.absolute-position.y - self.height / 2));
+        width: min(400px, root.width * 0.5);
+    }
     keys-linger := Linger { wanted: root.shows-keys; }
     add-linger := Linger { wanted: AddClipState.visible; }
-    export-linger := Linger { wanted: ExportState.visible; }
+
     options-linger := Linger { wanted: ExportState.options-visible; }
-    leave-linger := Linger { wanted: EditorState.leaving != Leaving.no; }
+
     if keys-linger.present: ShortcutsDialog {
         closing: !keys-linger.wanted;
         close => { root.shows-keys = false; }
     }
     if add-linger.present: AddClipDialog { closing: !add-linger.wanted; }
     if options-linger.present: ExportOptions { closing: !options-linger.wanted; }
-    if export-linger.present: ExportDialog { closing: !export-linger.wanted; }
-    if leave-linger.present: LeaveDialog { closing: !leave-linger.wanted; }
+
 }
