@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use shadowcut_config::Hotkey;
 
-use crate::keys::{KeyState, Keyboard, is_modifier, with_modifiers};
+use crate::keys::{KeyState, Keyboard, is_alt_gr, is_modifier, with_modifiers};
 
 /// Short enough to catch every key press, and still nearly free.
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
@@ -51,17 +51,8 @@ impl<T: Copy + PartialEq + Send + 'static> HotkeyListener<T> {
 
     /// Replaces all hotkeys. An empty list pauses the listener.
     pub fn watch(&self, hotkeys: impl IntoIterator<Item = (T, Hotkey, bool)>) {
-        *self.watched.lock().unwrap_or_else(PoisonError::into_inner) = hotkeys
-            .into_iter()
-            .map(|(action, hotkey, any_modifiers)| Watched {
-                action,
-                hotkey,
-                any_modifiers,
-                // A key that is already held must not trigger anything.
-                was_down: true,
-                is_active: false,
-            })
-            .collect();
+        let mut watched = self.watched.lock().unwrap_or_else(PoisonError::into_inner);
+        replace_all(&mut watched, hotkeys);
     }
 }
 
@@ -75,9 +66,32 @@ impl<T> Drop for HotkeyListener<T> {
     }
 }
 
+/// Hotkeys that stay keep their state. New settings may arrive while somebody
+/// holds a key to talk.
+fn replace_all<T: Copy + PartialEq>(
+    watched: &mut Vec<Watched<T>>,
+    hotkeys: impl IntoIterator<Item = (T, Hotkey, bool)>,
+) {
+    let mut old = std::mem::take(watched);
+    for (action, hotkey, any_modifiers) in hotkeys {
+        let new = Watched::new(action, hotkey, any_modifiers);
+        let known = old.iter().position(|old| old.is_same(&new));
+        watched.push(known.map_or(new, |index| Watched {
+            is_retired: false,
+            ..old.swap_remove(index)
+        }));
+    }
+    // What a held key has started still has to end when it is released.
+    old.retain(|hotkey| hotkey.is_active);
+    watched.extend(old.into_iter().map(|hotkey| Watched {
+        is_retired: true,
+        ..hotkey
+    }));
+}
+
 /// Several hotkeys may do the same. It only ends when none of them is held.
 fn update_all<T: Copy + PartialEq>(
-    watched: &mut [Watched<T>],
+    watched: &mut Vec<Watched<T>>,
     keys: &impl KeyState,
 ) -> Vec<(T, KeyChange)> {
     let mut changes: Vec<_> = watched
@@ -90,6 +104,7 @@ fn update_all<T: Copy + PartialEq>(
                 .iter()
                 .any(|other| other.is_active && other.action == *action)
     });
+    watched.retain(|hotkey| hotkey.is_active || !hotkey.is_retired);
     changes
 }
 
@@ -100,9 +115,28 @@ struct Watched<T> {
     any_modifiers: bool,
     was_down: bool,
     is_active: bool,
+    /// No longer wanted, but its key is still held.
+    is_retired: bool,
 }
 
-impl<T> Watched<T> {
+impl<T: PartialEq> Watched<T> {
+    fn new(action: T, hotkey: Hotkey, any_modifiers: bool) -> Self {
+        Self {
+            action,
+            hotkey,
+            any_modifiers,
+            // A key that is already held must not trigger anything.
+            was_down: true,
+            is_active: false,
+            is_retired: false,
+        }
+    }
+
+    fn is_same(&self, other: &Self) -> bool {
+        (&self.action, self.hotkey, self.any_modifiers)
+            == (&other.action, other.hotkey, other.any_modifiers)
+    }
+
     fn update(&mut self, keys: &impl KeyState) -> Option<KeyChange> {
         let is_down = keys.is_down(self.hotkey.key);
         let was_down = std::mem::replace(&mut self.was_down, is_down);
@@ -117,32 +151,36 @@ impl<T> Watched<T> {
     }
 
     fn modifiers_match(&self, keys: &impl KeyState) -> bool {
-        self.any_modifiers
-            || is_modifier(self.hotkey.key)
-            || with_modifiers(keys, self.hotkey.key) == self.hotkey
+        if self.any_modifiers || is_modifier(self.hotkey.key) {
+            return true;
+        }
+        let held = with_modifiers(keys, self.hotkey.key);
+        // Older versions stored hotkeys chosen with AltGr as Ctrl and Alt.
+        let with_ctrl = Hotkey { ctrl: true, ..held };
+        held == self.hotkey || is_alt_gr(keys) && with_ctrl == self.hotkey
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keys::tests::Held;
+    use crate::keys::tests::{ALT_GR, Held};
 
     const F8: u16 = 0x77;
+    const V: u16 = 0x56;
     const ALT: u16 = 0x12;
+    const CTRL: u16 = 0x11;
     const SHIFT: u16 = 0x10;
 
     fn watched(any_modifiers: bool) -> Watched<()> {
+        let hotkey = Hotkey {
+            key: F8,
+            alt: !any_modifiers,
+            ..Hotkey::default()
+        };
         Watched {
-            action: (),
-            hotkey: Hotkey {
-                key: F8,
-                alt: !any_modifiers,
-                ..Hotkey::default()
-            },
-            any_modifiers,
             was_down: false,
-            is_active: false,
+            ..Watched::new((), hotkey, any_modifiers)
         }
     }
 
@@ -175,9 +213,60 @@ mod tests {
     }
 
     #[test]
+    fn alt_gr_works_like_alt() {
+        let with_f8 = [&ALT_GR[..], &[F8]].concat();
+        let steps: [&[u16]; 3] = [&ALT_GR, &with_f8, &[]];
+        let expected = [None, Some(KeyChange::Pressed), Some(KeyChange::Released)];
+        assert_eq!(changes(&mut watched(false), &steps), expected);
+        // As stored by older versions.
+        let mut stored = watched(false);
+        stored.hotkey.ctrl = true;
+        assert_eq!(changes(&mut stored, &steps), expected);
+        let steps: [&[u16]; 2] = [&[CTRL, ALT], &[CTRL, ALT, F8]];
+        assert_eq!(changes(&mut watched(false), &steps), [None; 2]);
+    }
+
+    #[test]
+    fn new_settings_do_not_interrupt_talking() {
+        let hotkey = |key| Hotkey {
+            key,
+            ..Hotkey::default()
+        };
+        let held = |keys: &[u16]| Held(keys.to_vec());
+        let mut talking = vec![watched(true)];
+        update_all(&mut talking, &held(&[F8]));
+        // Another key is added, and the one that is held stays.
+        replace_all(
+            &mut talking,
+            [((), hotkey(V), true), ((), hotkey(F8), true)],
+        );
+        assert_eq!(update_all(&mut talking, &held(&[F8])), []);
+        let released = [((), KeyChange::Released)];
+        assert_eq!(update_all(&mut talking, &held(&[])), released);
+        assert_eq!(talking.len(), 2);
+
+        // Without that key, it still ends what it has started, but no more.
+        update_all(&mut talking, &held(&[F8]));
+        replace_all(&mut talking, [((), hotkey(V), true)]);
+        assert_eq!(update_all(&mut talking, &held(&[F8])), []);
+        assert_eq!(update_all(&mut talking, &held(&[])), released);
+        assert_eq!(update_all(&mut talking, &held(&[F8])), []);
+        assert_eq!(talking.len(), 1);
+    }
+
+    #[test]
+    fn a_key_that_is_already_held_starts_nothing() {
+        let mut keys = Vec::new();
+        replace_all(&mut keys, [((), watched(true).hotkey, true)]);
+        assert_eq!(update_all(&mut keys, &Held(vec![F8])), []);
+        assert_eq!(update_all(&mut keys, &Held(vec![])), []);
+        let pressed = [((), KeyChange::Pressed)];
+        assert_eq!(update_all(&mut keys, &Held(vec![F8])), pressed);
+    }
+
+    #[test]
     fn the_last_of_several_keys_ends_it() {
-        const V: u16 = 0x56;
-        let mut both = [watched(true), watched(true)];
+        let mut both = vec![watched(true), watched(true)];
         both[1].hotkey.key = V;
         let steps: [&[u16]; 5] = [&[F8], &[F8, V], &[V], &[], &[V]];
         let changes = steps.map(|held| update_all(&mut both, &Held(held.to_vec())));

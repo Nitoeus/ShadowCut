@@ -8,6 +8,7 @@ use crate::error::{MediaError, Result, check};
 use crate::ffmpeg::Packet;
 use crate::muxer::MIX_HANDLER;
 use crate::packet::EncodedPacket;
+use crate::rotation::{quarter_turns, turned};
 use crate::settings::VideoCodec;
 use crate::track_format::TrackFormat;
 
@@ -26,7 +27,8 @@ unsafe impl Send for MediaReader {}
 /// One picture in the index of a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FrameInfo {
-    /// When it is shown, in ticks of its track.
+    /// When it is decoded, in ticks of its track. It is shown at the same time,
+    /// unless [`MediaReader::reorders_pictures`].
     pub ticks: i64,
     pub is_keyframe: bool,
     pub size: u32,
@@ -47,13 +49,26 @@ impl MediaReader {
             context: NonNull::new(context).ok_or(MediaError::OutOfMemory("open the video file"))?,
             packet: Packet::new()?,
         };
-        if !reader.is_mp4() {
-            // Only MP4 files describe their tracks completely at the start.
+        if !reader.is_described() {
             let code =
                 unsafe { ff::avformat_find_stream_info(reader.context.as_ptr(), ptr::null_mut()) };
             check(code, "examine the file")?;
         }
         Ok(reader)
+    }
+
+    /// Whether the start of the file tells everything about its tracks. Only MP4
+    /// files do that, and older codecs keep the size or the colors to themselves.
+    fn is_described(&self) -> bool {
+        let is_known = |track| {
+            matches!(
+                self.codec(track),
+                ff::AVCodecID::AV_CODEC_ID_H264
+                    | ff::AVCodecID::AV_CODEC_ID_HEVC
+                    | ff::AVCodecID::AV_CODEC_ID_AV1
+            )
+        };
+        self.is_mp4() && self.video_track().is_none_or(is_known)
     }
 
     fn is_mp4(&self) -> bool {
@@ -138,22 +153,27 @@ impl MediaReader {
 
     /// Returns `None` for formats that cannot be written again.
     pub fn video_codec(&self, track: usize) -> Option<VideoCodec> {
-        // SAFETY: the stream belongs to this context.
-        match unsafe { (*(*self.stream(track)).codecpar).codec_id } {
+        match self.codec(track) {
             ff::AVCodecID::AV_CODEC_ID_H264 => Some(VideoCodec::H264),
             ff::AVCodecID::AV_CODEC_ID_HEVC => Some(VideoCodec::Hevc),
             _ => None,
         }
     }
 
-    /// Width and height of the picture.
+    fn codec(&self, track: usize) -> ff::AVCodecID {
+        // SAFETY: the stream belongs to this context.
+        unsafe { (*(*self.stream(track)).codecpar).codec_id }
+    }
+
+    /// Width and height of the upright picture.
     pub fn size(&self, track: usize) -> (u32, u32) {
         // SAFETY: the stream belongs to this context.
         let parameters = unsafe { &*(*self.stream(track)).codecpar };
-        (
+        let stored = (
             parameters.width.max(0) as u32,
             parameters.height.max(0) as u32,
-        )
+        );
+        turned(stored, unsafe { quarter_turns(parameters) })
     }
 
     /// Lists all pictures of a track without reading them.
@@ -261,7 +281,7 @@ impl MediaReader {
             .map(|(track, _)| track)
     }
 
-    fn stream(&self, track: usize) -> *mut ff::AVStream {
+    pub(crate) fn stream(&self, track: usize) -> *mut ff::AVStream {
         self.streams()[track]
     }
 

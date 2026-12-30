@@ -42,16 +42,16 @@ component WindowButton inherits Rectangle {
     accessible-action-default => { root.clicked(); }
 
     Rectangle {
-        width: 34px;
+        width: 38px;
         height: 32px;
         border-radius: Theme.radius;
-        background: !root.is-lit ? transparent : root.closes ? Theme.danger : Theme.veil-hover;
+        background: !root.is-lit ? transparent : root.closes ? Theme.close : Theme.veil-hover;
         animate background { duration: Theme.quick; }
         Image {
             source: root.icon;
-            colorize: !root.is-lit ? Theme.text-muted : root.closes ? Theme.on-danger : Theme.text;
-            width: 18px;
-            height: 18px;
+            colorize: !root.is-lit ? Theme.text-muted : root.closes ? Theme.on-close : Theme.text;
+            width: 17px;
+            height: 17px;
         }
     }
     touch := TouchArea {

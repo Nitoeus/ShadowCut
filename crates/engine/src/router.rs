@@ -5,8 +5,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use shadowcut_audio::{
-    AudioApp, AudioSource, AudioStream, CHANNELS, SourceClock, TrackMixer, is_microphone_connected,
-    list_audio_apps,
+    AudioApp, AudioSource, AudioStream, CHANNELS, SourceClock, TrackMixer, list_audio_apps,
 };
 use shadowcut_platform::{ComGuard, fullscreen_app, parent_processes};
 
@@ -14,6 +13,7 @@ use crate::audio_pipeline::AudioTrack;
 use crate::error::EngineError;
 use crate::microphone_gate::{GateFilter, MicrophoneGate};
 use crate::outputs::Outputs;
+use crate::permanent::Permanent;
 use crate::routing::{AppFilter, AppRules};
 
 /// How soon an app that starts to play sound is noticed.
@@ -44,13 +44,15 @@ pub(crate) struct Router {
 }
 
 impl Router {
+    /// The sound of apps in `left_out` is recorded nowhere.
     pub fn start(
         tracks: Vec<(AudioTrack, SharedMixer)>,
+        left_out: Vec<AppFilter>,
         start: Duration,
         outputs: Outputs,
     ) -> Self {
         let (stop, stopped) = mpsc::channel();
-        let connections = Connections::new(tracks, start, outputs);
+        let connections = Connections::new(tracks, left_out, start, outputs);
         Self {
             stop: Some(stop),
             thread: Some(std::thread::spawn(move || connections.run(&stopped))),
@@ -64,36 +66,6 @@ impl Drop for Router {
         if let Some(thread) = self.thread.take() {
             // A panic was already reported by the thread itself.
             let _ = thread.join();
-        }
-    }
-}
-
-/// A source that should be recorded for as long as the session runs.
-struct Permanent {
-    track: usize,
-    /// What the user chose. It may not be connected.
-    wanted: AudioSource,
-    /// What is recorded now.
-    source: AudioSource,
-    gate: Option<MicrophoneGate>,
-    stream: Option<AudioStream>,
-    failures: u32,
-}
-
-impl Permanent {
-    /// Changes between the chosen microphone and the default one when the chosen
-    /// one is unplugged or comes back.
-    fn follow_connection(&mut self) {
-        let source = match &self.wanted {
-            AudioSource::Microphone { id: Some(id) } if !is_microphone_connected(id) => {
-                AudioSource::Microphone { id: None }
-            }
-            wanted => wanted.clone(),
-        };
-        if source != self.source {
-            self.source = source;
-            self.stream = None;
-            self.failures = 0;
         }
     }
 }
@@ -114,20 +86,18 @@ struct Connections {
 }
 
 impl Connections {
-    fn new(tracks: Vec<(AudioTrack, SharedMixer)>, start: Duration, outputs: Outputs) -> Self {
+    fn new(
+        tracks: Vec<(AudioTrack, SharedMixer)>,
+        left_out: Vec<AppFilter>,
+        start: Duration,
+        outputs: Outputs,
+    ) -> Self {
         let mut filters = Vec::new();
         let mut permanent = Vec::new();
         let (mut names, mut mixers) = (Vec::new(), Vec::new());
         for (index, (track, mixer)) in tracks.into_iter().enumerate() {
             let mut add = |source: AudioSource, gate| {
-                permanent.push(Permanent {
-                    track: index,
-                    wanted: source.clone(),
-                    source,
-                    gate,
-                    stream: None,
-                    failures: 0,
-                });
+                permanent.push(Permanent::new(index, source, gate));
             };
             match track.source {
                 TrackSource::Apps(filter) => filters.push((index, filter)),
@@ -148,7 +118,7 @@ impl Connections {
             outputs,
             names,
             mixers,
-            rules: AppRules::new(filters),
+            rules: AppRules::new(filters, left_out),
             plan: HashMap::new(),
             planned_for: Vec::new(),
             permanent,
@@ -170,35 +140,16 @@ impl Connections {
         }
     }
 
-    /// Opens the microphone, also again after it was unplugged.
     fn connect_permanent(&mut self) {
-        for source in &mut self.permanent {
-            source.follow_connection();
-        }
-        let missing: Vec<usize> = (0..self.permanent.len())
-            .filter(|&index| {
-                let source = &self.permanent[index];
-                let runs = source.stream.as_ref().is_some_and(AudioStream::is_running);
-                !runs && source.failures < MAX_ATTEMPTS
-            })
-            .collect();
-        for index in missing {
-            let Permanent {
-                track,
-                ref source,
-                ref gate,
-                ..
-            } = self.permanent[index];
-            match self.record(source.clone(), track, gate.clone()) {
-                Ok(stream) => self.permanent[index].stream = Some(stream),
-                Err(error) => {
-                    self.permanent[index].failures += 1;
-                    if self.permanent[index].failures == MAX_ATTEMPTS {
-                        self.report(track, error);
-                    }
-                }
+        let mut permanent = std::mem::take(&mut self.permanent);
+        for source in &mut permanent {
+            let track = source.track;
+            let failure = source.connect(|from, gate| self.record(from, track, gate));
+            if let Some(error) = failure {
+                self.report(track, error);
             }
         }
+        self.permanent = permanent;
     }
 
     fn connect_apps(&mut self) {
@@ -270,33 +221,5 @@ impl Connections {
                     .add(position, samples);
             }
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn uses_the_default_microphone_while_the_chosen_one_is_missing() {
-        let chosen = AudioSource::Microphone {
-            id: Some("missing".to_owned()),
-        };
-        let mut microphone = Permanent {
-            track: 0,
-            wanted: chosen.clone(),
-            source: chosen.clone(),
-            gate: None,
-            stream: None,
-            failures: MAX_ATTEMPTS,
-        };
-        microphone.follow_connection();
-        assert_eq!(microphone.source, AudioSource::Microphone { id: None });
-        assert_eq!(microphone.wanted, chosen);
-        assert_eq!(microphone.failures, 0);
-        // Staying there does not start again from the beginning.
-        microphone.failures = 1;
-        microphone.follow_connection();
-        assert_eq!(microphone.failures, 1);
     }
 }

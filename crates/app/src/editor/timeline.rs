@@ -3,13 +3,14 @@
 use std::rc::Rc;
 
 use shadowcut_editor::{ClipEdit, ClipInfo, Item, Peaks, SoundPiece, Span, TrackEdit};
+use shadowcut_i18n::Texts;
 use slint::{
     ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, Rgba8Pixel, SharedPixelBuffer, VecModel,
 };
 
 use super::marks;
 use super::pointer::Overlay;
-use super::settings::seconds_text;
+use super::settings::{decimal, seconds_text};
 use super::tiles::{Scale, ShownPicture, Tiles};
 use super::view::{View, exact_clock};
 use super::zooms::{ChosenZoom, visible_zooms};
@@ -21,8 +22,6 @@ use crate::ui::{
 
 /// The space between two labels of the ruler.
 const TICK_DISTANCE: f32 = 80.0;
-/// How many colors tell neighboring pieces apart.
-const TONES: i32 = 4;
 
 /// The lists that the timeline draws.
 pub struct Timeline {
@@ -50,6 +49,8 @@ pub struct Scene<'a> {
     /// Selected themselves, not only through their pictures.
     pub chosen: &'a [Item],
     pub selected_zoom: Option<ChosenZoom>,
+    /// The picture whose settings are shown, although nothing is selected.
+    pub current: Option<u32>,
     pub overlay: &'a Overlay,
     pub solo: Option<usize>,
     pub looks: &'a [SoundLook],
@@ -112,16 +113,16 @@ impl Scene<'_> {
             .map(|(span, piece)| {
                 let item = Item::Picture(piece.id);
                 let clip = self.clips.iter().find(|c| c.contains(piece.source.start));
-                let picture = ShownPicture {
+                ShownPicture {
                     span: self.shown(item, span),
                     source: piece.source.start,
                     clip: clip.map_or(0, |clip| clip.start),
-                };
-                (self.is_lifted(item), picture)
+                    is_lifted: self.is_lifted(item),
+                }
             })
             .collect();
-        pictures.sort_by_key(|&(is_lifted, _)| is_lifted);
-        pictures.into_iter().map(|(_, picture)| picture).collect()
+        pictures.sort_by_key(|picture| picture.is_lifted);
+        pictures
     }
 }
 
@@ -200,6 +201,7 @@ impl Timeline {
 
     fn show_pictures(&self, app: &App, scene: &Scene<'_>) {
         let name = app.texts().get("editor.video");
+        let has_several = scene.edit.pictures().len() > 1;
         let pieces = scene.edit.placed().enumerate();
         let pieces = pieces.filter_map(|(index, (span, piece))| {
             let item = Item::Picture(piece.id);
@@ -207,10 +209,12 @@ impl Timeline {
             let start = piece.source.start;
             let clip = scene.clips.iter().position(|clip| clip.contains(start));
             let clip = clip.and_then(|clip| scene.names.get(clip));
+            let clip = clip.filter(|_| scene.clips.len() > 1);
             scene.is_visible(shown).then(|| PieceView {
-                title: format!("{} · {}", index + 1, clip.map_or("", String::as_str)).into(),
+                title: (index + 1).to_string().into(),
                 length: exact_clock(span.length(), 1).into(),
-                tone: index as i32 % TONES,
+                clip: clip.map_or("", String::as_str).into(),
+                current: has_several && scene.current == Some(piece.id),
                 ..scene.piece(item, shown, describe(&name, index, span))
             })
         });
@@ -243,6 +247,12 @@ impl Timeline {
         self.show_thumbnails(app, scene);
     }
 
+    /// The small picture that is nearest to a time of the footage.
+    pub fn picture_near(&self, time: i64) -> Option<((i64, u32), Image)> {
+        let (place, picture) = self.tiles.closest(time)?;
+        Some((place, picture.clone()))
+    }
+
     fn show_zooms(&self, app: &App, scene: &Scene<'_>) {
         let state = app.ui.global::<EditorState>();
         let texts = app.texts();
@@ -257,14 +267,13 @@ impl Timeline {
                 state.set_zoom_factor(zoom.crop.factor);
             }
             let span = scene.shown(Item::Picture(chosen.picture), span);
-            let factor = format!("{:.1}", zoom.crop.factor);
-            let factor = factor.trim_end_matches(".0");
+            let factor = decimal(zoom.crop.factor, &texts);
             views.push(ZoomView {
                 start: scene.place(span.start),
                 end: scene.place(span.end),
                 label: format!("{factor}×").into(),
                 length: seconds_text(span.length(), &texts).into(),
-                description: texts.with("editor.zoomed", "factor", factor).into(),
+                description: texts.with("editor.zoomed", "factor", &factor).into(),
             });
         }
         update(&self.zooms, views);
@@ -280,11 +289,7 @@ impl Timeline {
             else {
                 continue;
             };
-            let name = scene.info.sounds.get(index).cloned().flatten();
-            let name = name.unwrap_or_else(|| {
-                let number = (index + 1).to_string();
-                app.texts().with("editor.sound", "number", &number)
-            });
+            let name = sound_name(scene.info, index, &app.texts());
             let views = track.pieces.iter().enumerate();
             let views = views.filter_map(|(number, piece)| {
                 let item = Item::Sound(index, piece.id);
@@ -319,6 +324,15 @@ impl Timeline {
         state.set_time(exact_clock(position, 1).into());
         state.set_total(exact_clock(length, 1).into());
     }
+}
+
+/// What a sound of the footage is called.
+pub fn sound_name(info: &ClipInfo, index: usize, texts: &Texts) -> String {
+    let name = info.sounds.get(index).cloned().flatten();
+    name.unwrap_or_else(|| {
+        let number = (index + 1).to_string();
+        texts.with("editor.sound", "number", &number)
+    })
 }
 
 /// Read aloud, such as `Game 2, 0:05.3`.

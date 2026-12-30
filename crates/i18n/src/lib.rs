@@ -89,7 +89,15 @@ impl Texts {
 
     /// Like [`get`](Self::get), and replaces `{name}` with `value`.
     pub fn with(&self, key: &str, name: &str, value: &str) -> String {
-        self.get(key).replace(&format!("{{{name}}}"), value)
+        self.with_all(key, &[(name, value)])
+    }
+
+    /// The same for several names.
+    pub fn with_all(&self, key: &str, values: &[(&str, &str)]) -> String {
+        let fill = |text: String, (name, value): &(&str, &str)| {
+            text.replace(&format!("{{{name}}}"), value)
+        };
+        values.iter().fold(self.get(key), fill)
     }
 
     /// Describes the size of a file, such as `1.5 GB`.
@@ -98,7 +106,12 @@ impl Texts {
         const GIGABYTE: f64 = 1024.0 * MEGABYTE;
         let bytes = bytes as f64;
         if bytes < GIGABYTE {
-            return format!("{:.0} MB", (bytes / MEGABYTE).max(1.0));
+            // Only nothing at all needs no space.
+            let least = f64::from(u8::from(bytes > 0.0));
+            return format!("{:.0} MB", (bytes / MEGABYTE).max(least));
+        }
+        if bytes >= 100.0 * GIGABYTE {
+            return format!("{:.0} GB", bytes / GIGABYTE);
         }
         let size = format!("{:.1} GB", bytes / GIGABYTE);
         match self.language {
@@ -168,9 +181,21 @@ mod tests {
     #[test]
     fn describes_sizes_of_files() {
         let texts = Texts::new(Language::Turkish);
+        assert_eq!(texts.size(0), "0 MB");
         assert_eq!(texts.size(10), "1 MB");
         assert_eq!(texts.size(300 << 20), "300 MB");
         assert_eq!(texts.size(1536 << 20), "1,5 GB");
+        assert_eq!(texts.size(412 << 30), "412 GB");
+    }
+
+    #[test]
+    fn fills_several_places_of_a_text() {
+        let texts = Texts::new(Language::Turkish);
+        let day = texts.with_all(
+            "clips.day",
+            &[("weekday", "Pazartesi"), ("day", "28 Aralık")],
+        );
+        assert_eq!(day, "28 Aralık Pazartesi");
     }
 
     /// Reads all quoted words of the program that look like a text key.

@@ -1,7 +1,7 @@
 use shadowcut_platform::{ComGuard, During};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::{
-    DEVICE_STATE_ACTIVE, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture,
+    DEVICE_STATE_ACTIVE, IMMDevice, IMMDeviceEnumerator, MMDeviceEnumerator, eCapture, eConsole,
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, STGM_READ};
 use windows::core::HSTRING;
@@ -44,6 +44,15 @@ pub fn is_microphone_connected(id: &str) -> bool {
     })
 }
 
+/// The id of the microphone that Windows uses unless a program chooses one.
+/// `None` if there is no microphone, or for a moment while devices change.
+pub fn default_microphone() -> Option<String> {
+    let _com = ComGuard::new();
+    let devices = enumerator().ok()?;
+    let device = unsafe { devices.GetDefaultAudioEndpoint(eCapture, eConsole) };
+    device.and_then(|device| id_of(&device)).ok()
+}
+
 pub(crate) fn enumerator() -> Result<IMMDeviceEnumerator> {
     Ok(
         unsafe { CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) }
@@ -54,11 +63,16 @@ pub(crate) fn enumerator() -> Result<IMMDeviceEnumerator> {
 fn describe(device: &IMMDevice) -> windows::core::Result<Microphone> {
     let properties = unsafe { device.OpenPropertyStore(STGM_READ) }?;
     let name = unsafe { properties.GetValue(&PKEY_Device_FriendlyName) }?.to_string();
+    let id = id_of(device)?;
+    Ok(Microphone { id, name })
+}
+
+fn id_of(device: &IMMDevice) -> windows::core::Result<String> {
     let text = unsafe { device.GetId() }?;
     // SAFETY: Windows returned a text that ends with a zero and is freed once.
     let id = unsafe { text.to_string() };
     unsafe { CoTaskMemFree(Some(text.as_ptr().cast())) };
-    Ok(Microphone { id: id?, name })
+    Ok(id?)
 }
 
 #[cfg(test)]
@@ -80,6 +94,14 @@ mod tests {
         for microphone in list_microphones().unwrap_or_default() {
             assert!(!microphone.name.is_empty());
             assert!(is_microphone_connected(&microphone.id));
+        }
+    }
+
+    #[test]
+    fn the_default_microphone_is_connected() {
+        // Computers without any have no default one either.
+        if let Some(id) = default_microphone() {
+            assert!(is_microphone_connected(&id));
         }
     }
 

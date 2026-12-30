@@ -9,10 +9,15 @@ export global ExportQueue {
     in property <string> waiting-text;
     /// The window should close although they are not ready.
     in-out property <bool> asks-to-close;
+    /// ShadowCut should quit completely, and does so by itself once they are
+    /// ready.
+    in property <bool> closes-when-done;
 
     /// Stops the one that is written now.
     callback cancel();
     callback cancel-all();
     /// Stops all of them and closes the window.
     callback close-anyway();
+    /// Takes the wish to quit back.
+    callback stay-open();
 }

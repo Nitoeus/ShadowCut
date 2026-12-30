@@ -22,7 +22,8 @@ pub enum DraftState {
     None,
     /// There is a file with an older state of this edit.
     Stored,
-    /// There is a file, but its clips were moved or changed.
+    /// There is a file, but its clips were moved or changed. They may come back,
+    /// so it is set aside before a newer draft is stored.
     Unusable,
 }
 

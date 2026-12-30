@@ -1,32 +1,29 @@
 import { Theme } from "../theme.slint";
 import { Hint } from "hint.slint";
 
-/// A tool of the editor: an icon with its short name below, or only the icon.
+/// A tool of the editor: an icon, with its short name if there is room for it.
 export component ToolButton inherits Rectangle {
     in property <image> icon;
     in property <string> name;
     /// Read aloud, and shown below the mouse.
     in property <string> label;
-    in property <bool> only-icon;
     in property <bool> enabled: true;
-    /// Stands out, because it is needed most.
-    in property <bool> filled;
     /// Stays on after a click, until the next one.
     in property <bool> is-switch;
     in property <bool> active;
     callback clicked();
 
-    property <color> foreground: root.active ? Theme.accent-text : Theme.text;
+    property <color> foreground: root.active ? Theme.accent-text
+        : root.name != "" || touch.has-hover ? Theme.text : Theme.text-muted;
 
-    height: root.only-icon ? 32px : 48px;
-    width: root.only-icon ? 32px : max(48px, caption.preferred-width + 2 * Theme.space-s);
+    height: 34px;
+    min-width: 34px;
+    horizontal-stretch: 0;
     border-radius: Theme.radius;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
     opacity: root.enabled ? 1 : 0.4;
-    background: touch.has-hover ? Theme.control-hover
-        : root.active ? Theme.accent-soft
-        : root.filled ? Theme.veil-hover : transparent;
+    background: root.active ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
     animate background { duration: Theme.quick; }
 
     accessible-role: button;
@@ -37,19 +34,26 @@ export component ToolButton inherits Rectangle {
     accessible-action-default => { touch.clicked(); }
     forward-focus: focus;
 
-    Image {
-        y: root.only-icon ? (root.height - self.height) / 2 : 6px;
-        source: root.icon;
-        colorize: root.foreground;
-        width: root.only-icon ? 18px : 20px;
-        height: self.width;
-    }
-    caption := Text {
-        y: 27px;
-        visible: !root.only-icon;
-        text: root.name;
-        color: root.foreground;
-        font-size: 11px;
+    HorizontalLayout {
+        padding-left: root.name == "" ? 8px : 11px;
+        padding-right: self.padding-left;
+        spacing: Theme.space-s;
+        alignment: center;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                colorize: root.foreground;
+                width: 18px;
+                height: 18px;
+            }
+        }
+        if root.name != "": Text {
+            text: root.name;
+            color: root.foreground;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
     }
     focus := FocusScope {
         enabled: root.enabled;

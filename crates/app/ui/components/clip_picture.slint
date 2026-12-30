@@ -8,7 +8,7 @@ export component ClipPicture inherits Rectangle {
     /// How much closer the picture is.
     in property <float> closeness: 1;
 
-    border-radius: Theme.radius;
+    border-radius: Theme.radius-group;
     background: Theme.control;
     clip: true;
 
@@ -22,12 +22,12 @@ export component ClipPicture inherits Rectangle {
         width: 36px;
         height: 36px;
         border-radius: 18px;
-        background: #000000a0;
+        background: root.highlighted ? Theme.glass : transparent;
         Image {
             source: root.icon;
-            colorize: white;
-            width: 18px;
-            height: 18px;
+            colorize: root.highlighted ? Theme.on-glass : Theme.text-quiet;
+            width: root.highlighted ? 18px : 26px;
+            height: self.width;
         }
     }
     @children

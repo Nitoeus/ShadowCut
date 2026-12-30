@@ -1,9 +1,13 @@
 import { Theme } from "../theme.slint";
 import { Hint } from "hint.slint";
 
-/// A round button of the top line, with an icon, a text or both.
+/// A round button of the top line. It starts with a dot or an icon, and may only
+/// consist of that.
 export component Pill inherits Rectangle {
+    /// Instead of the dot.
     in property <image> icon;
+    in property <color> dot: transparent;
+    in property <length> dot-size: 8px;
     in property <string> text;
     in property <color> foreground: Theme.text-muted;
     in property <bool> bold;
@@ -12,33 +16,43 @@ export component Pill inherits Rectangle {
     out property <bool> has-hover: touch.has-hover;
     callback clicked();
 
-    height: 30px;
+    height: 32px;
+    min-width: 32px;
     horizontal-stretch: 0;
     border-radius: self.height / 2;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
+    background: touch.has-hover ? Theme.control-hover : Theme.surface;
     animate background { duration: Theme.quick; }
     accessible-role: button;
+    accessible-label: root.hint;
     accessible-action-default => { touch.clicked(); }
     forward-focus: focus;
 
     HorizontalLayout {
-        padding-left: root.text == "" ? 8px : 14px;
+        padding-left: root.text == "" ? 0px : Theme.space-m;
         padding-right: self.padding-left;
-        spacing: 6px;
+        spacing: Theme.space-s;
+        alignment: center;
         VerticalLayout {
             alignment: center;
-            Image {
+            if root.icon.width == 0: Rectangle {
+                width: root.dot-size;
+                height: root.dot-size;
+                border-radius: root.dot-size / 2;
+                background: root.dot;
+            }
+            if root.icon.width > 0: Image {
                 source: root.icon;
                 colorize: root.foreground;
-                width: 18px;
-                height: 18px;
+                width: 17px;
+                height: 17px;
             }
         }
         if root.text != "": Text {
             text: root.text;
             color: root.foreground;
-            font-size: Theme.font-body;
+            font-size: root.bold ? 13px : Theme.font-small;
             font-weight: root.bold ? 600 : 400;
             vertical-alignment: center;
         }

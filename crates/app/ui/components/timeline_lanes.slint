@@ -1,0 +1,142 @@
+import { Theme } from "../theme.slint";
+import { EditorState, SoundRow } from "../editor_state.slint";
+import { PieceBody, PieceCorners, PieceFrame } from "piece.slint";
+import { WheelArea } from "piece_area.slint";
+import { Rows } from "timeline_rows.slint";
+
+/// The times above the pieces. A click goes there.
+export component Ruler inherits Rectangle {
+    height: Rows.ruler;
+    for tick in EditorState.ticks: Text {
+        // The first and the last one stay inside.
+        x: max(0px, min(root.width - self.width, tick.position * root.width - self.width / 2));
+        y: 1px;
+        text: tick.label;
+        color: Theme.text-quiet;
+        font-size: Theme.font-tiny;
+    }
+    WheelArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                EditorState.scrub(self.mouse-x / self.width);
+            } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                EditorState.scrub-done();
+            }
+        }
+        moved => { EditorState.scrub(self.mouse-x / self.width); }
+    }
+}
+
+/// The pictures of all pieces.
+export component PictureRow inherits Rectangle {
+    height: Rows.video;
+    for piece in EditorState.pictures: PieceBody {
+        y: 0;
+        height: root.height;
+        piece: piece;
+        tint: Theme.piece;
+    }
+    for thumbnail in EditorState.thumbnails: Rectangle {
+        x: thumbnail.x;
+        y: 0;
+        width: thumbnail.width;
+        height: root.height;
+        if !thumbnail.lifted: Image {
+            width: 100%;
+            height: 100%;
+            source: thumbnail.picture;
+            source-clip-x: thumbnail.clip-x;
+            source-clip-width: thumbnail.clip-width;
+            image-fit: fill;
+        }
+    }
+    for piece in EditorState.pictures: PieceCorners {
+        piece: piece;
+        piece-height: root.height;
+        visible: !piece.lifted;
+    }
+    // What the mouse moves floats above the others.
+    for thumbnail in EditorState.thumbnails: Rectangle {
+        x: thumbnail.x;
+        y: 0;
+        width: thumbnail.width;
+        height: root.height;
+        if thumbnail.lifted: Image {
+            width: 100%;
+            height: 100%;
+            source: thumbnail.picture;
+            source-clip-x: thumbnail.clip-x;
+            source-clip-width: thumbnail.clip-width;
+            image-fit: fill;
+        }
+    }
+    for piece in EditorState.pictures: PieceCorners {
+        piece: piece;
+        piece-height: root.height;
+        visible: piece.lifted;
+    }
+}
+
+/// The waveform of one sound, divided into its pieces.
+export component SoundTrack inherits Rectangle {
+    in property <SoundRow> sound;
+    property <color> tint: Theme.sound(root.sound.kind, root.sound.brand);
+    property <float> ground: Theme.dark ? 0.15 : 0.2;
+
+    height: Rows.sound;
+    for piece in root.sound.pieces: PieceBody {
+        y: 0;
+        height: root.height;
+        piece: piece;
+        // One that only follows its picture is brighter instead of framed.
+        tint: root.tint.with-alpha(root.sound.silenced ? 0.07 : piece.selected ? root.ground * 2 : root.ground);
+    }
+    Image {
+        width: 100%;
+        height: EditorState.waveform-height;
+        y: (parent.height - self.height) / 2;
+        source: root.sound.waveform;
+        colorize: root.tint;
+        image-fit: fill;
+        opacity: root.sound.silenced ? 0.25 : 1;
+    }
+    for piece in root.sound.pieces: PieceCorners {
+        piece: piece;
+        piece-height: root.height;
+    }
+    for piece in root.sound.pieces: PieceFrame {
+        y: 0;
+        height: root.height;
+        piece: piece;
+        has-fades: true;
+        visible: piece.chosen;
+    }
+}
+
+/// The current time, through all rows.
+export component Playhead inherits Rectangle {
+    property <length> middle: EditorState.playhead * root.width;
+
+    visible: EditorState.playhead >= 0 && EditorState.playhead <= 1;
+    Rectangle {
+        x: max(0px, min(root.width - self.width, root.middle - 1px));
+        y: 10px;
+        width: 2px;
+        height: root.height - self.y;
+        background: Theme.text;
+    }
+    Rectangle {
+        x: max(0px, min(root.width - self.width, root.middle - self.width / 2));
+        y: 0;
+        width: time.preferred-width + 14px;
+        height: 20px;
+        border-radius: 6px;
+        background: Theme.text;
+        time := Text {
+            text: EditorState.time;
+            color: Theme.background;
+            font-size: Theme.font-tiny;
+            font-weight: 600;
+        }
+    }
+}

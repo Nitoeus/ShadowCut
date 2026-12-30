@@ -1,0 +1,159 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { AppState, ChoiceId, Connection, Page, SettingsState } from "../state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { Dropdown } from "dropdown.slint";
+import { Card, Dot, KeyLabel } from "layout.slint";
+import { ShutterTile, TileRow } from "shutter.slint";
+
+/// What the service does now, and which monitor it records.
+component DeckTitle inherits HorizontalLayout {
+    property <bool> is-online: AppState.connection == Connection.online;
+
+    height: 32px;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: center;
+        Dot {
+            background: AppState.recording ? Theme.danger : root.is-online ? Theme.good : Theme.text-quiet;
+        }
+    }
+    Text {
+        text: AppState.recording ? Texts.get("record.running")
+            : root.is-online ? Texts.get("record.ready")
+            : AppState.connection == Connection.offline ? Texts.get("record.offline")
+            : Texts.get("record.connecting");
+        color: Theme.text;
+        font-family: Theme.title-font;
+        font-size: root.is-online ? Theme.font-heading : Theme.font-title;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+    // A running recording keeps its monitor.
+    if root.is-online && !AppState.recording: Dropdown {
+        icon: @image-url("../icons/monitor.svg");
+        label: Texts.get("video.monitor");
+        options: SettingsState.monitor.options;
+        index: SettingsState.monitor.index;
+        opened => { SettingsState.find-monitors(); }
+        chosen(index) => { SettingsState.choose(ChoiceId.monitor, index); }
+    }
+}
+
+component RecordTile inherits ShutterTile {
+    /// The round button turns into the sign for stopping.
+    property <length> disc: AppState.recording ? 42px : root.has-hover ? 84px : 80px;
+
+    text: AppState.recording ? Texts.get("record.stop") : Texts.get("record.start");
+    hotkey: SettingsState.record-hotkey;
+    ring: Theme.danger.with-alpha(AppState.recording ? 1 : 0.38);
+    clicked => { AppState.toggle-recording(); }
+
+    Rectangle {
+        width: root.disc;
+        height: root.disc;
+        border-radius: AppState.recording ? 9px : root.disc / 2;
+        background: root.has-hover ? Theme.danger-hover : Theme.danger;
+        animate width, height, border-radius { duration: Theme.calm; easing: ease-out-quart; }
+    }
+}
+
+component ReplayTile inherits ShutterTile {
+    text: SettingsState.replay-save;
+    hotkey: SettingsState.replay-hotkey;
+    ring: SettingsState.replay-enabled ? Theme.accent : Theme.control-hover;
+    clicked => { AppState.save-replay(); }
+
+    Rectangle {
+        width: 80px;
+        height: 80px;
+        border-radius: 40px;
+        background: !SettingsState.replay-enabled ? Theme.control
+            : root.has-hover ? Theme.accent.with-alpha(0.28) : Theme.accent-soft;
+        Image {
+            source: @image-url("../icons/replay.svg");
+            colorize: SettingsState.replay-enabled ? Theme.accent-text : Theme.text-muted;
+            width: 38px;
+            height: 38px;
+        }
+    }
+}
+
+/// The two most important buttons of the program, and what a recording is like.
+export component RecordDeck inherits Card {
+    property <bool> is-online: AppState.connection == Connection.online;
+
+    gap: 10px;
+    DeckTitle { }
+    if AppState.recording: HorizontalLayout {
+        spacing: Theme.space-m;
+        Text {
+            text: AppState.recording-time;
+            color: Theme.text;
+            font-family: Theme.title-font;
+            font-size: 40px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: AppState.recording-details;
+            color: Theme.text-muted;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+    HorizontalLayout {
+        padding-top: AppState.recording ? 0px : 6px;
+        spacing: 10px;
+        RecordTile { enabled: root.is-online; }
+        ReplayTile { enabled: root.is-online && AppState.replay-running; }
+    }
+    if AppState.connection == Connection.offline: AppButton {
+        kind: ButtonKind.primary;
+        large: true;
+        icon: @image-url("../icons/replay.svg");
+        text: Texts.get("record.connect_again");
+        clicked => { AppState.connect-again(); }
+    }
+    if AppState.connection != Connection.offline && !AppState.recording: TileRow {
+        title: SettingsState.video-specs;
+        details: SettingsState.size-per-minute;
+        label: Texts.get("video.quality") + ": " + self.title;
+        clicked => {
+            SettingsState.tab = SettingsState.video-tab;
+            AppState.open(Page.settings);
+        }
+
+        Text {
+            text: Texts.get("video.quality");
+            color: Theme.accent-text;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/chevron-right.svg");
+                colorize: Theme.accent-text;
+                width: 16px;
+                height: 16px;
+            }
+        }
+    }
+    if AppState.recording: TileRow {
+        icon: @image-url("../icons/mark.svg");
+        icon-color: Theme.mark;
+        title: Texts.get("settings.hotkey_mark");
+        details: AppState.marks-text;
+        clicked => { AppState.mark-moment(); }
+
+        if SettingsState.mark-hotkey != "": VerticalLayout {
+            alignment: center;
+            KeyLabel { text: SettingsState.mark-hotkey; }
+        }
+    }
+}

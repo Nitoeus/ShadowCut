@@ -8,11 +8,16 @@ import { ClipPicture } from "clip_picture.slint";
 import { Dialog } from "dialog.slint";
 import { SearchField } from "search_field.slint";
 
+/// Equal for all, so the place of the list tells which ones are visible.
+global Choices {
+    out property <length> height: 60px;
+}
+
 component ClipChoice inherits Rectangle {
     in property <Clip> choice;
     property <string> details: root.choice.length == "" ? root.choice.details : root.choice.details + " · " + root.choice.length;
 
-    height: 60px;
+    height: Choices.height;
     border-radius: Theme.radius;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
@@ -100,6 +105,12 @@ export component AddClipDialog inherits Dialog {
                     font-size: Theme.font-body;
                 }
                 ListView {
+                    function tell-visible() {
+                        AddClipState.scrolled(floor(-self.content-y / Choices.height), ceil(self.visible-height / Choices.height) + 1);
+                    }
+                    init => { self.tell-visible(); }
+                    changed content-y => { self.tell-visible(); }
+                    changed visible-height => { self.tell-visible(); }
                     for clip in AddClipState.clips: ClipChoice {
                         width: parent.visible-width;
                         choice: clip;

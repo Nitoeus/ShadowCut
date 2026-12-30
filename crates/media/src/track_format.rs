@@ -4,13 +4,13 @@ use ffmpeg_sys_next as ff;
 
 use crate::error::{MediaError, Result, check};
 use crate::ffmpeg::CodecContext;
-
-const MICROS_PER_SECOND: i64 = 1_000_000;
+use crate::rotation::quarter_turns;
+use crate::track_clock::TrackClock;
 
 /// Describes an encoded track, so any number of files can be created for it.
 pub struct TrackFormat {
     parameters: NonNull<ff::AVCodecParameters>,
-    ticks_per_second: u32,
+    clock: TrackClock,
     name: Option<String>,
     /// Contains all other sounds of the file, for players that only play one.
     is_mix: bool,
@@ -28,7 +28,7 @@ impl TrackFormat {
         let format = unsafe {
             Self {
                 parameters,
-                ticks_per_second: (*codec.as_ptr()).time_base.den as u32,
+                clock: TrackClock::new((*codec.as_ptr()).time_base.den as u32),
                 name: name.map(str::to_owned),
                 is_mix: false,
             }
@@ -52,7 +52,7 @@ impl TrackFormat {
             .ok_or(MediaError::OutOfMemory("describe a track"))?;
         let format = Self {
             parameters: copy,
-            ticks_per_second: (time_base.den / time_base.num.max(1)).max(1) as u32,
+            clock: TrackClock::new((time_base.den / time_base.num.max(1)).max(1) as u32),
             name,
             is_mix: false,
         };
@@ -79,8 +79,18 @@ impl TrackFormat {
         self.parameters.as_ptr()
     }
 
+    pub fn clock(&self) -> TrackClock {
+        self.clock
+    }
+
+    /// Quarter turns to the right that bring its pictures upright.
+    pub(crate) fn turns(&self) -> u8 {
+        // SAFETY: the parameters live as long as this object.
+        unsafe { quarter_turns(self.as_ptr()) }
+    }
+
     pub fn ticks_per_second(&self) -> u32 {
-        self.ticks_per_second
+        self.clock.ticks_per_second()
     }
 
     pub(crate) fn name(&self) -> Option<&str> {
@@ -89,13 +99,12 @@ impl TrackFormat {
 
     /// Converts ticks of this track to microseconds.
     pub fn micros(&self, ticks: i64) -> i64 {
-        ticks * MICROS_PER_SECOND / i64::from(self.ticks_per_second)
+        self.clock.micros(ticks)
     }
 
     /// Converts microseconds to the nearest tick of this track.
     pub fn ticks(&self, micros: i64) -> i64 {
-        let scaled = micros * i64::from(self.ticks_per_second);
-        (scaled + MICROS_PER_SECOND / 2).div_euclid(MICROS_PER_SECOND)
+        self.clock.ticks(micros)
     }
 }
 

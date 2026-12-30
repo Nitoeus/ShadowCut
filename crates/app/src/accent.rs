@@ -1,23 +1,41 @@
-//! Buttons and selections in the color of the game whose folder is open.
+//! Buttons and selections in the color that the user chose, or in that of the
+//! game whose folder is open.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::rc::Rc;
 
-use slint::{Color, ComponentHandle, Image};
+use slint::{Color, ComponentHandle, Image, ModelRc, VecModel};
 
 use crate::app::App;
 use crate::clips_page;
 use crate::icon_color::main_color;
 use crate::ui::{ClipsState, LookState, Theme};
+use crate::windows_look;
 
 /// The least contrast to everything that may be behind the color. The norm for
 /// small texts is 4.5.
 const CONTRAST: f32 = 4.8;
 /// The lightest surface of the dark theme and the darkest one of the light theme.
-const DARK_SURFACE: u32 = 0x30_35_3D;
-const LIGHT_SURFACE: u32 = 0xE3_E8_EF;
+const DARK_SURFACE: u32 = 0x33_3A_44;
+const LIGHT_SURFACE: u32 = 0xE1_E6_EC;
 const STEPS: u8 = 50;
+
+/// A color for the dark theme, and its shade for the light one.
+type Shades = [u32; 2];
+
+/// Stands for the usual color of Windows.
+const BLUE: Shades = [0x60_CD_FF, 0x00_67_C0];
+/// Teal, green, orange, red, pink and violet, which look equally bright.
+const CHOICES: [Shades; 6] = [
+    [0x6E_D1_D9, 0x00_82_8A],
+    [0x7B_D7_97, 0x1B_7F_45],
+    [0xFF_9F_65, 0xB8_53_0A],
+    [0xFF_86_86, 0xC4_2B_38],
+    [0xFF_8C_D3, 0xB0_35_7F],
+    [0xBE_A9_FF, 0x6A_4F_C3],
+];
 
 /// The colors of the pictures that were looked at so far.
 #[derive(Default)]
@@ -35,6 +53,27 @@ impl GameColors {
             main_color(pixels.as_slice())
         })
     }
+}
+
+/// Shows the chosen color, and what else there is. Called whenever the choice or
+/// the look of Windows changed.
+pub fn show_chosen(app: &App) {
+    let theme = app.ui.global::<Theme>();
+    let look = app.ui.global::<LookState>();
+    let choices: Vec<Shades> = std::iter::once(of_windows()).chain(CHOICES).collect();
+    let chosen = usize::try_from(look.get_accent()).unwrap_or_default();
+    let [dark, light] = choices.get(chosen).copied().unwrap_or(choices[0]);
+    theme.set_accent_dark(shown(dark));
+    theme.set_accent_light(shown(light));
+    let theme_index = usize::from(!theme.get_dark());
+    let colors = choices.iter().map(|shades| shown(shades[theme_index]));
+    look.set_accents(ModelRc::from(Rc::new(VecModel::from_iter(colors))));
+}
+
+fn of_windows() -> Shades {
+    windows_look::accent().map_or(BLUE, |[dark, light]| {
+        [readable(dark, DARK_SURFACE), readable(light, LIGHT_SURFACE)]
+    })
 }
 
 /// Follows the open folder. Called whenever that or its picture changed.
@@ -112,6 +151,21 @@ mod tests {
             assert!(contrast(on_light, LIGHT_SURFACE) >= CONTRAST);
             // Texts on buttons are white there.
             assert!(contrast(on_light, WHITE) >= CONTRAST);
+        }
+    }
+
+    #[test]
+    fn colors_that_can_be_chosen_are_readable() {
+        /// The least contrast of small texts.
+        const NORM: f32 = 4.5;
+        /// How much of the color the theme leaves in a text.
+        const TEXT_SHARE: f32 = 0.84;
+        for [dark, light] in CHOICES.into_iter().chain([BLUE]) {
+            assert_eq!(readable(dark, DARK_SURFACE), dark, "{dark:06X}");
+            // Texts on buttons are white there.
+            assert!(contrast(light, 0xFF_FF_FF) >= NORM, "{light:06X}");
+            let text = mix(light, 0.0, 1.0 - TEXT_SHARE);
+            assert!(contrast(text, LIGHT_SURFACE) >= NORM, "{light:06X}");
         }
     }
 

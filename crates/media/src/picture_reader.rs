@@ -70,7 +70,7 @@ impl PictureReader {
     pub fn read(&mut self, frame: &DecodedFrame, area: Area, look: Look) -> Result<Picture> {
         let _exclusive = Exclusive::new(&self.context)?;
         self.source.load(frame)?;
-        self.draw(area, look)?;
+        self.draw(area, look.after_turns(frame.turns()))?;
         self.download()
     }
 

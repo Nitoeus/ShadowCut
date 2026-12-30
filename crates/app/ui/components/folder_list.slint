@@ -1,0 +1,200 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
+import { ClipDrag } from "../clip_drag_state.slint";
+import { ClipMenuState } from "../clip_menu_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { FolderEntry } from "folder_entry.slint";
+
+/// How much of the drive the clips need.
+component Storage inherits VerticalLayout {
+    in property <bool> compact;
+
+    vertical-stretch: 0;
+    spacing: Theme.space-s;
+    padding-top: Theme.space-m;
+    padding-left: 9px;
+    padding-right: 9px;
+    if !root.compact: HorizontalLayout {
+        Text {
+            text: ClipsState.used-space;
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        Text {
+            text: ClipsState.free-space;
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+        }
+    }
+    Rectangle {
+        height: 5px;
+        border-radius: 2.5px;
+        background: Theme.control;
+        // Nothing is known about a drive that is not connected.
+        visible: ClipsState.free-space != "";
+        Rectangle {
+            x: 0;
+            // The least that can be seen.
+            width: max(5px, parent.width * ClipsState.used-share);
+            visible: ClipsState.used-share > 0;
+            border-radius: 2.5px;
+            background: Theme.accent;
+        }
+    }
+}
+
+/// Everything that can be opened: all clips, the favourites, the games and the
+/// folders of the user.
+export component FolderList inherits Rectangle {
+    /// Only the pictures have room.
+    in property <bool> compact;
+
+    property <length> pitch: ClipDrag.folder-height + ClipDrag.folder-gap;
+    property <length> furthest: min(0px, list.visible-height - list.content-height);
+
+    function scroll-to(y: length) {
+        list.content-y = max(root.furthest, min(0px, y));
+    }
+
+    /// The keyboard may reach a folder that is not visible.
+    function reveal(place: int) {
+        if (place * root.pitch + list.content-y < 0) {
+            root.scroll-to(-place * root.pitch);
+        } else if ((place + 1) * root.pitch + list.content-y > list.visible-height) {
+            root.scroll-to(list.visible-height - (place + 1) * root.pitch);
+        }
+    }
+
+    function tell-place() {
+        ClipDrag.list-x = list.absolute-position.x;
+        ClipDrag.list-y = list.absolute-position.y;
+        ClipDrag.list-width = list.width;
+        ClipDrag.list-height = list.height;
+        ClipDrag.list-scroll = list.content-y;
+        ClipDrag.new-height = heading.height;
+    }
+
+    property <length> left: list.absolute-position.x;
+    property <length> top: list.absolute-position.y;
+    property <length> visible-width: list.width;
+    property <length> visible-height: list.height;
+    property <length> scrolled: list.content-y;
+    init => { root.tell-place(); }
+    changed left => { root.tell-place(); }
+    changed top => { root.tell-place(); }
+    changed visible-width => { root.tell-place(); }
+    changed visible-height => { root.tell-place(); }
+    changed scrolled => { root.tell-place(); }
+    property <int> revealed: ClipsState.revealed;
+    changed revealed => {
+        if (root.revealed > 0) {
+            root.reveal(root.revealed - 1);
+            ClipsState.revealed = 0;
+        }
+    }
+
+    VerticalLayout {
+        padding-left: root.compact ? 10px : Theme.space-l;
+        padding-right: root.compact ? 10px : Theme.space-m;
+        padding-top: 6px;
+        padding-bottom: Theme.space-l;
+        spacing: ClipDrag.folder-gap;
+
+        FolderEntry {
+            title: Texts.get("clips.all");
+            details: ClipsState.summary;
+            icon: @image-url("../icons/clips.svg");
+            compact: root.compact;
+            selected: ClipsState.game == "" && !ClipsState.only-favourites;
+            clicked => { ClipsState.open-game(""); }
+        }
+        FolderEntry {
+            title: Texts.get("clips.favourites");
+            details: ClipsState.favourites-summary;
+            icon: @image-url("../icons/star-filled.svg");
+            icon-color: Theme.star-text;
+            compact: root.compact;
+            selected: ClipsState.only-favourites;
+            clicked => { ClipsState.open-favourites(); }
+        }
+        // Clips that are dropped here get a new folder.
+        heading := Rectangle {
+            height: 40px;
+            border-radius: Theme.radius;
+            background: ClipDrag.over-new ? Theme.accent-soft : transparent;
+            HorizontalLayout {
+                padding-left: root.compact ? 0px : 9px;
+                padding-right: root.compact ? 0px : 2px;
+                alignment: root.compact ? center : stretch;
+                if !root.compact: Text {
+                    text: Texts.get("clips.games");
+                    color: Theme.text-quiet;
+                    font-size: Theme.font-small;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    AppButton {
+                        width: 32px;
+                        height: 32px;
+                        kind: ButtonKind.quiet;
+                        icon: @image-url("../icons/add.svg");
+                        label: Texts.get("clips.new_folder");
+                        clicked => { ClipMenuState.ask-new-folder(false); }
+                    }
+                }
+            }
+        }
+        list := ScrollView {
+            vertical-stretch: 1;
+            // The usual least width is more than the narrow list has.
+            min-width: 0px;
+            content-width: self.visible-width;
+            content-height: ClipsState.games.length * root.pitch;
+            for game[i] in ClipsState.games: FolderEntry {
+                x: 0;
+                y: i * root.pitch;
+                width: list.visible-width;
+                title: game.title;
+                details: game.details;
+                cover: game.icon.width > 0 && game.cover.width == 0 ? game.icon : game.cover;
+                icon: @image-url("../icons/folder.svg");
+                compact: root.compact;
+                pinned: game.pinned;
+                selected: ClipsState.game == game.key;
+                is-asked: ClipMenuState.asked-game == game.key;
+                is-target: ClipDrag.target == i;
+                selectable: true;
+                marked: game.selected;
+                mark => { ClipsState.select-folder(game.key); }
+                mark-to => { ClipsState.select-folders-to(game.key); }
+                delete-wanted => { ClipMenuState.ask-delete-folders(game.key); }
+                clicked => { ClipsState.open-game(game.key); }
+                menu-wanted(x, y, by-key) => { ClipMenuState.open-game(game.key, x, y, by-key); }
+                changed has-focus => {
+                    if (self.has-focus) {
+                        root.reveal(i);
+                    }
+                }
+            }
+        }
+        Storage { compact: root.compact; }
+    }
+    // Clips at the edge pull more folders in.
+    Timer {
+        interval: 16ms;
+        running: ClipDrag.over-list && root.furthest < 0;
+        triggered => {
+            if (ClipDrag.y < ClipDrag.list-y + 32px) {
+                root.scroll-to(list.content-y + 6px);
+            } else if (ClipDrag.y > ClipDrag.list-y + ClipDrag.list-height - 32px) {
+                root.scroll-to(list.content-y - 6px);
+            }
+        }
+    }
+}

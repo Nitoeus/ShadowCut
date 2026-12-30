@@ -12,25 +12,25 @@ export component SearchField inherits Rectangle {
     }
 
     height: Theme.control-height;
-    min-width: 110px;
+    min-width: 120px;
     vertical-stretch: 0;
     border-radius: Theme.radius;
     border-width: input.has-focus ? 2px : 0px;
-    border-color: Theme.accent;
-    background: Theme.control;
+    border-color: Theme.focus;
+    background: Theme.raised;
     forward-focus: input;
 
     HorizontalLayout {
         padding-left: Theme.space-m;
         padding-right: Theme.space-s;
-        spacing: Theme.space-s;
+        spacing: 9px;
         VerticalLayout {
             alignment: center;
             Image {
                 source: @image-url("../icons/search.svg");
                 colorize: Theme.text-muted;
-                width: 16px;
-                height: 16px;
+                width: 17px;
+                height: 17px;
             }
         }
         Rectangle {
@@ -40,14 +40,14 @@ export component SearchField inherits Rectangle {
                 x: 0;
                 text: root.placeholder;
                 color: Theme.text-muted;
-                font-size: Theme.font-body;
+                font-size: Theme.font-button;
             }
             input := TextInput {
                 x: 0;
                 width: 100%;
                 height: 100%;
                 color: Theme.text;
-                font-size: Theme.font-body;
+                font-size: Theme.font-button;
                 vertical-alignment: center;
                 single-line: true;
                 selection-background-color: Theme.accent;

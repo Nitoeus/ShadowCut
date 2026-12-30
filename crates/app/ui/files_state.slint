@@ -13,6 +13,8 @@ export struct FileRow {
     title: string,
     kind: ClipSign,
     details: string,
+    /// How many clips a folder has.
+    count: int,
     picture: image,
     /// The clip that is being cut, or its folder.
     is-current: bool,
@@ -29,9 +31,9 @@ export global FilesState {
     in-out property <int> tab;
     callback choose-tab(tab: int);
     /// Equal for all rows, so the place of the mouse tells the row.
-    out property <length> row-height: 50px + (root.picture-width - 60px) * 9 / 16;
+    out property <length> row-height: 50px + (root.picture-width - 68px) * 9 / 16;
     /// The pictures of clips grow with the panel.
-    out property <length> picture-width: 60px + max(0px, min(60px, (root.panel-width - 270px) * 0.4));
+    out property <length> picture-width: 68px + max(0px, min(60px, (root.panel-width - 240px) * 0.4));
     in-out property <length> panel-width;
     /// A row that must become visible, or -1.
     in-out property <int> revealed: -1;
@@ -51,6 +53,9 @@ export global FilesState {
     in property <string> position;
     in property <bool> has-previous;
     in property <bool> has-next;
+
+    /// Which rows are visible. Their number may not be known yet.
+    callback scrolled(first: int, rows: int);
 
     callback toggle-folder(key: string);
     callback open-clip(id: int);

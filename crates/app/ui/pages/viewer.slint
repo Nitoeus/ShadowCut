@@ -17,7 +17,6 @@ component ViewerHeader inherits Rectangle {
     property <length> right-start: root.width - max(TitleBar.buttons-width, Theme.space-m) - Theme.space-s - actions.width;
 
     height: TitleBar.height;
-    background: Theme.chrome;
 
     TitleBarAreas {
         left-start: back.x;
@@ -25,9 +24,10 @@ component ViewerHeader inherits Rectangle {
         right-start: root.right-start;
     }
     back := AppButton {
-        x: Theme.space-m;
+        x: 10px;
         y: (parent.height - self.height) / 2;
-        width: self.preferred-width;
+        width: 38px;
+        height: 38px;
         kind: ButtonKind.quiet;
         icon: @image-url("../icons/back.svg");
         label: Texts.get("viewer.back");
@@ -37,22 +37,22 @@ component ViewerHeader inherits Rectangle {
         x: back.x + back.width + Theme.space-s;
         width: max(0px, root.right-start - self.x - Theme.space-m);
         spacing: Theme.space-m;
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            Text {
-                text: ViewerState.title;
-                color: Theme.text;
-                font-size: Theme.font-title;
-                font-weight: 600;
-                overflow: elide;
-            }
-            if ViewerState.details != "": Text {
-                text: ViewerState.details;
-                color: Theme.text-muted;
-                font-size: Theme.font-small;
-                overflow: elide;
-            }
+        alignment: start;
+        Text {
+            text: ViewerState.title;
+            color: Theme.text;
+            font-family: Theme.title-font;
+            font-size: 16px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if ViewerState.details != "" && root.width >= 760px: Text {
+            text: ViewerState.details;
+            color: Theme.text-muted;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
         }
     }
     actions := HorizontalLayout {
@@ -65,7 +65,7 @@ component ViewerHeader inherits Rectangle {
             kind: ButtonKind.quiet;
             enabled: ViewerState.current >= 0;
             icon: ViewerState.is-favourite ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
-            icon-color: ViewerState.is-favourite ? Theme.star : Theme.text;
+            icon-color: ViewerState.is-favourite ? Theme.star-text : Theme.text-muted;
             label: ViewerState.is-favourite ? Texts.get("clips.remove_favourite") : Texts.get("clips.add_favourite");
             clicked => { ViewerState.toggle-favourite(); }
         }
@@ -102,11 +102,13 @@ component ViewerHeader inherits Rectangle {
     }
 }
 
+/// Stands out without the color of the app, like the one of the editor.
 component RoundPlay inherits AppButton {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border-radius: self.height / 2;
-    kind: ButtonKind.primary;
+    background: self.has-hover ? Theme.text.mix(Theme.background, 0.85) : Theme.text;
+    icon-color: Theme.background;
     icon: ViewerState.is-playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play.svg");
     label: ViewerState.is-playing ? Texts.get("editor.pause") : Texts.get("clips.play");
     clicked => { ViewerState.toggle-play(); }
@@ -119,8 +121,6 @@ component ViewerControls inherits Rectangle {
     height: ViewerState.controls-height;
     border-radius: Theme.radius-large;
     background: ViewerState.is-full-screen ? Theme.surface.with-alpha(0.94) : Theme.surface;
-    border-width: 1px;
-    border-color: Theme.line;
 
     // Clicks between the buttons do not reach the picture.
     area := TouchArea { }
@@ -131,7 +131,7 @@ component ViewerControls inherits Rectangle {
     }
     if ViewerState.is-trimming: TrimRow {
         x: Theme.space-l;
-        y: 84px;
+        y: 88px;
         width: parent.width - 2 * Theme.space-l;
         compact: root.width < 860px;
     }
@@ -141,11 +141,22 @@ component ViewerControls inherits Rectangle {
         height: play.height;
         width: self.preferred-width;
         spacing: Theme.space-m;
-        Text {
-            text: ViewerState.time + " / " + ViewerState.total;
-            color: Theme.text;
-            font-size: Theme.font-body;
-            vertical-alignment: center;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: ViewerState.time;
+                color: Theme.text;
+                font-family: Theme.title-font;
+                font-size: Theme.font-title;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "/ " + ViewerState.total;
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+            }
         }
         if root.width > 640px && ViewerState.position != "": Text {
             text: ViewerState.position;
@@ -158,8 +169,8 @@ component ViewerControls inherits Rectangle {
         x: (root.width - self.width) / 2;
         y: 34px;
         width: self.preferred-width;
-        height: 40px;
-        spacing: root.width < 640px ? 0px : Theme.space-m;
+        height: 44px;
+        spacing: root.width < 640px ? 0px : Theme.space-s;
         VerticalLayout {
             alignment: center;
             AppButton {
@@ -335,13 +346,11 @@ export component ViewerPage inherits Rectangle {
         }
         screen := Rectangle {
             x: root.is-full ? 0px : Theme.space-m;
-            y: root.is-full ? 0px : TitleBar.height + Theme.space-m;
+            y: root.is-full ? 0px : TitleBar.height;
             width: parent.width - 2 * self.x;
             height: root.is-full ? parent.height : max(1px, controls.y - self.y - Theme.space-s);
             border-radius: root.is-full ? 0px : Theme.radius-large;
-            background: root.is-full ? #000000 : #0d0d0d;
-            border-width: root.is-full ? 0px : 1px;
-            border-color: Theme.line;
+            background: root.is-full ? #000000 : Theme.stage;
             clip: true;
 
             init => { root.measure(); }

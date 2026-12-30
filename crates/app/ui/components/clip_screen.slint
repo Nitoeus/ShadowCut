@@ -33,4 +33,11 @@ export component ClipScreen inherits ClipPicture {
         }
     }
     @children
+    if root.is-live: Rectangle {
+        x: 0;
+        y: parent.height - self.height;
+        width: parent.width * LivePreview.progress;
+        height: 4px;
+        background: Theme.accent;
+    }
 }

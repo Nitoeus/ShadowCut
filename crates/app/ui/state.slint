@@ -14,6 +14,10 @@ export global AppState {
     in property <Connection> connection: Connection.connecting;
     in property <bool> recording;
     in property <string> recording-time;
+    /// The game and the size of the running recording, such as `Portal · 3.6 GB`.
+    in property <string> recording-details;
+    /// How many moments of it were marked, or what marking is good for.
+    in property <string> marks-text;
     in property <bool> replay-running;
     in property <bool> microphone-open;
 
@@ -25,6 +29,8 @@ export global AppState {
     callback page-opened(page: Page);
     callback toggle-recording();
     callback save-replay();
+    /// Marks this moment of the running recording.
+    callback mark-moment();
     callback connect-again();
 }
 
@@ -39,15 +45,27 @@ export enum ChoiceId {
     microphone-device,
     language,
     clips-limit,
+    replay-length,
 }
 
-export enum ToggleId { replay, others, cursor, autostart, notices, small-files }
+export enum ToggleId { replay, cursor, autostart, notices }
 
 export enum HotkeyId { none, record, replay, microphone, mark }
 
 export struct Choice {
     options: [string],
     index: int,
+}
+
+/// Size, smoothness and sharpness that fit together.
+export struct QualityPreset {
+    name: string,
+    /// What it is good for.
+    hint: string,
+    /// Such as `1440p · 60 FPS · 40 Mbps`.
+    specs: string,
+    /// How large a minute gets, such as `290 MB`.
+    size: string,
 }
 
 /// One audio track of a recording.
@@ -59,6 +77,8 @@ export struct TrackRow {
     /// The color of the app, if it is one.
     brand: color,
     on: bool,
+    /// How the microphone opens, and nothing for the others.
+    remark: string,
 }
 
 export global SettingsState {
@@ -69,25 +89,36 @@ export global SettingsState {
     out property <int> sound-tab: 1;
     out property <int> replay-tab: 2;
     out property <int> hotkeys-tab: 3;
-    out property <int> general-tab: 4;
-    out property <int> about-tab: 5;
+    out property <int> look-tab: 4;
+    out property <int> general-tab: 5;
+    out property <int> about-tab: 6;
 
     in property <Choice> monitor;
+    /// The chosen one is not connected.
+    in property <bool> monitor-missing;
     in property <Choice> resolution;
     in property <Choice> fps;
     in property <Choice> bitrate;
     in property <Choice> codec;
+    /// The place of the bitrate that suits the picture, or -1.
+    in property <int> recommended-bitrate: -1;
+    in property <string> bitrate-hint;
+    in property <[QualityPreset]> presets;
+    /// The place of the one that is used, or -1.
+    in property <int> preset: -1;
+    /// How much room an hour needs, and for how long the drive has room.
+    in property <string> room;
     in property <Choice> microphone;
     in property <Choice> microphone-device;
     /// The chosen one is not connected.
     in property <bool> microphone-missing;
     in property <Choice> language;
     in property <Choice> clips-limit;
-    /// The codec and the bitrate are chosen for small files.
-    in property <bool> small-files;
 
     in property <bool> replay-enabled;
     in property <int> replay-seconds;
+    /// The usual lengths, or none of them.
+    in property <Choice> replay-length;
     in property <bool> show-cursor;
     in property <bool> autostart;
     in property <bool> notices;
@@ -98,18 +129,16 @@ export global SettingsState {
     in property <[string]> available-apps;
 
     in property <string> output-folder;
-    /// Such as `2560 × 1440 · 60 FPS · 40 Mbps`.
+    /// Such as `1440p · 60 FPS · 40 Mbps`.
     in property <string> video-specs;
     in property <string> size-per-minute;
     in property <string> replay-description;
     in property <string> replay-save;
-    /// Such as `Last 30 s`, for the top line.
+    /// Such as `Last 30 s ready`, for the top line.
     in property <string> replay-short;
 
     in property <string> record-hotkey;
     in property <string> replay-hotkey;
-    /// The first key for talking, and how many more there are.
-    in property <string> microphone-hotkey;
     /// All keys for talking.
     in property <[string]> talk-keys;
     in property <string> mark-hotkey;
@@ -120,12 +149,15 @@ export global SettingsState {
     in property <string> app-version;
 
     callback choose(id: ChoiceId, index: int);
+    callback choose-preset(index: int);
     callback toggle(id: ToggleId, on: bool);
     callback set-replay-length(seconds: int);
+    callback switch-track(index: int, on: bool);
     callback add-app(name: string);
     callback remove-app(name: string);
     callback move-track(from: int, to: int);
     callback find-apps();
+    callback find-monitors();
     callback find-microphones();
     callback change-hotkey(id: HotkeyId);
     callback clear-hotkey(id: HotkeyId);
@@ -140,7 +172,7 @@ export struct Clip {
     /// The day, above its first clip.
     heading: string,
     title: string,
-    /// Such as `Replay · 22.12.2026 21:38 · 150 MB`.
+    /// Such as `Replay · Today 21:38 · 150 MB`.
     details: string,
     /// Such as `0:30`, or empty until it is known.
     length: string,
@@ -153,9 +185,9 @@ export struct Clip {
     preview: image,
 }
 
-/// Clips next to each other, below the name of their day.
+/// Clips next to each other. The names of days are above their first clips.
 export struct ClipLine {
-    heading: string,
+    has-heading: bool,
     clips: [Clip],
 }
 
@@ -175,15 +207,31 @@ export struct GameView {
 
 export global ClipsState {
     in property <bool> has-clips;
+    /// Nothing is known about the clips yet.
+    in property <bool> is-loading: true;
+    /// The folder of the clips and why it cannot be read, or empty.
+    in property <string> unreadable;
     in property <[GameView]> games;
     /// What the user searches for, of one game or of all.
     in property <[ClipLine]> lines;
     /// Only the newest one, or nothing.
     in property <[Clip]> latest;
+    /// The same clip in a large picture, once that is loaded.
+    in property <image> hero-picture;
     /// Those right before it, for the record page.
     in property <[Clip]> recent;
     /// How many clips there are in all folders, and their size.
     in property <string> summary;
+    /// How many favourites there are.
+    in property <string> favourites-summary;
+    /// The name of what is open: a game, a folder, the favourites or everything.
+    in property <string> title;
+    /// How many clips each kind has there, in the order of `kind`.
+    in property <[int]> kind-counts;
+    /// What all clips need, what is free on their drive, and the share of both.
+    in property <string> used-space;
+    in property <string> free-space;
+    in property <float> used-share;
     in property <int> selected-count;
     /// Such as `3 clips selected`.
     in property <string> selected-text;
@@ -198,16 +246,17 @@ export global ClipsState {
 
     /// The key of the open folder, or empty for all clips.
     in-out property <string> game;
-    /// The place of a folder in the row that must become visible, or 0.
+    /// Only clips with a star are shown, of all games.
+    in-out property <bool> only-favourites;
+    /// The place of a folder in the list that must become visible, or 0.
     in-out property <int> revealed;
     /// The open folder has no clips at all.
     in property <bool> is-folder-empty;
 
     in-out property <string> search;
-    /// 0 shows all, then follow replays, recordings, cut clips and favourites.
+    /// 0 shows all, then follow replays, recordings and cut clips.
     in-out property <int> kind;
     out property <int> cuts: 3;
-    out property <int> favourites: 4;
 
     /// How many clips of the open folder can go, because they were already cut.
     in property <int> originals-count;
@@ -216,10 +265,13 @@ export global ClipsState {
 
     /// How many clips fit next to each other.
     callback fit(columns: int);
+    /// Which lines of the list are visible. Their number may not be known yet.
+    callback scrolled(first: int, lines: int);
     /// The user wants to see other clips.
     callback changed();
     /// An empty key shows the clips of all games.
     callback open-game(key: string);
+    callback open-favourites();
     callback choose-cover(game: string);
     /// The folder of a game. An empty key stands for the one with all games.
     callback open-folder(game: string);

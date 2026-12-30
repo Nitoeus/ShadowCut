@@ -83,7 +83,7 @@ export component PageLayer inherits Rectangle {
     }
 }
 
-/// Lets a new part of a page rise and fade into its place.
+/// Lets a new part of a sheet rise and fade into its place.
 export component PartLayer inherits Rectangle {
     // The place of the content is not left to the layout, so neither is its size.
     min-height: content.min-height;
@@ -94,12 +94,11 @@ export component PartLayer inherits Rectangle {
         y: (1 - entrance.progress) * Theme.rise;
         width: 100%;
         height: 100%;
-        spacing: Theme.space-m;
         alignment: start;
         @children
     }
     Rectangle {
         visible: entrance.progress < 1;
-        background: Theme.background.with-alpha(1 - entrance.progress);
+        background: Theme.sheet.with-alpha(1 - entrance.progress);
     }
 }

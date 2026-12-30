@@ -44,7 +44,7 @@ export component MenuItem inherits Rectangle {
 
     // The longest menu still fits into a low window.
     height: max(24px, min(36px, (AppState.window-height - 60px) / 16));
-    border-radius: 6px;
+    border-radius: Theme.radius-small;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
     background: root.enabled && touch.has-hover ? Theme.control-hover : transparent;
@@ -72,7 +72,7 @@ export component MenuItem inherits Rectangle {
         Text {
             text: root.text;
             color: root.active ? Theme.accent-text : Theme.text;
-            font-size: Theme.font-menu;
+            font-size: Theme.font-body;
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
@@ -80,7 +80,7 @@ export component MenuItem inherits Rectangle {
         Text {
             text: root.keys;
             color: Theme.text-muted;
-            font-size: Theme.font-small;
+            font-size: Theme.font-tiny;
             vertical-alignment: center;
         }
     }
@@ -138,7 +138,7 @@ export component MenuLayer inherits Rectangle {
         x: max(Theme.space-s, min(root.width - self.width - Theme.space-s, OpenMenu.x - root.absolute-position.x));
         y: max(Theme.space-s, min(root.height - self.height - Theme.space-s, OpenMenu.y - root.absolute-position.y)) - (1 - entrance.progress) * Theme.rise / 2;
         opacity: entrance.progress;
-        radius: Theme.radius;
+        radius: Theme.radius-group;
 
         // Clicks between the items do not close the menu.
         TouchArea { }

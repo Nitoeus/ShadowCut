@@ -3,85 +3,18 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipsState } from "../state.slint";
 import { ClipDrag } from "../clip_drag_state.slint";
-import { ClipAction, ClipMenuState } from "../clip_menu_state.slint";
+import { ClipMenuState } from "../clip_menu_state.slint";
 import { FilesState } from "../files_state.slint";
 import { LivePreview } from "../look_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
 import { FileEntry } from "file_entry.slint";
+import { MarkedBar } from "marked_bar.slint";
 import { Segments } from "segments.slint";
-import { SettingTile } from "setting_tile.slint";
 import { SortButton } from "sort_choice.slint";
 import { Entrance, Renewal } from "transition.slint";
 
 /// What the mouse does since it went down on the list.
 enum Pull { none, carry, sweep, nothing }
-
-/// What can be done with all marked clips.
-component MarkedBar inherits Rectangle {
-    border-radius: Theme.radius-group;
-    background: Theme.card;
-    border-width: 1px;
-    border-color: Theme.line-soft;
-
-    VerticalLayout {
-        padding: Theme.space-s;
-        spacing: Theme.space-xs;
-        HorizontalLayout {
-            padding-left: Theme.space-xs;
-            Text {
-                text: ClipsState.selected-text;
-                color: Theme.text;
-                font-size: 13px;
-                font-weight: 600;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
-            }
-            AppButton {
-                kind: ButtonKind.quiet;
-                icon: @image-url("../icons/close.svg");
-                label: Texts.get("clips.select_none");
-                clicked => { ClipsState.select-none(); }
-            }
-        }
-        HorizontalLayout {
-            spacing: 6px;
-            SettingTile {
-                icon: @image-url("../icons/add.svg");
-                text: Texts.get("clips.add_short");
-                label: Texts.get("clips.add_to_timeline");
-                clicked => {
-                    ClipMenuState.use-selected();
-                    ClipMenuState.run(ClipAction.add-to-editor);
-                }
-            }
-            move := SettingTile {
-                icon: @image-url("../icons/folder.svg");
-                text: Texts.get("files.move");
-                label: Texts.get("clips.move");
-                clicked => {
-                    ClipMenuState.use-selected();
-                    ClipMenuState.open-folders(move.absolute-position.x, move.absolute-position.y, false);
-                }
-            }
-            SettingTile {
-                icon: @image-url("../icons/copy.svg");
-                text: Texts.get("clips.copy");
-                clicked => {
-                    ClipMenuState.use-selected();
-                    ClipMenuState.run(ClipAction.copy);
-                }
-            }
-            SettingTile {
-                icon: @image-url("../icons/delete.svg");
-                text: Texts.get("clips.delete");
-                clicked => {
-                    ClipMenuState.ask-delete-marked();
-                }
-            }
-        }
-    }
-}
 
 /// All folders below each other. The clips of the open one follow it. The mouse
 /// marks clips when it is pulled up or down within the list, and carries them
@@ -99,6 +32,10 @@ export component FilesPanel inherits Rectangle {
         ClipDrag.files-width = list.width;
         ClipDrag.files-height = list.height;
         ClipDrag.files-scroll = list.content-y;
+    }
+
+    function tell-visible() {
+        FilesState.scrolled(floor(-list.content-y / FilesState.row-height), ceil(list.height / FilesState.row-height) + 1);
     }
 
     function reveal() {
@@ -194,6 +131,7 @@ export component FilesPanel inherits Rectangle {
         FilesState.panel-width = self.width;
         FilesState.peeked = -1;
         root.tell-place();
+        root.tell-visible();
         root.reveal();
     }
     changed width => { FilesState.panel-width = self.width; }
@@ -202,10 +140,12 @@ export component FilesPanel inherits Rectangle {
     changed list-width => { root.tell-place(); }
     changed list-height => {
         root.tell-place();
+        root.tell-visible();
         root.reveal();
     }
     changed scrolled => {
         root.tell-place();
+        root.tell-visible();
         root.hide-peek();
     }
     changed revealed => { root.reveal(); }
@@ -214,8 +154,6 @@ export component FilesPanel inherits Rectangle {
     changed tab => { renewal.start(); }
 
     background: Theme.surface;
-    border-width: 1px;
-    border-color: Theme.line;
     border-radius: Theme.radius-large;
     opacity: entrance.progress;
 
@@ -252,24 +190,29 @@ export component FilesPanel inherits Rectangle {
         }
     }
     VerticalLayout {
-        padding: Theme.space-s;
-        spacing: Theme.space-xs;
+        padding: 10px;
+        spacing: Theme.space-s;
         HorizontalLayout {
-            padding-left: Theme.space-xs;
+            padding-left: 6px;
             Text {
                 text: Texts.get("files.title");
                 color: Theme.text;
-                font-size: Theme.font-title;
+                font-family: Theme.title-font;
+                font-size: Theme.font-body;
                 font-weight: 600;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
                 overflow: elide;
             }
             SortButton {
+                width: 32px;
+                height: 32px;
                 kind: ButtonKind.quiet;
                 compact: true;
             }
             AppButton {
+                width: 32px;
+                height: 32px;
                 kind: ButtonKind.quiet;
                 icon: @image-url("../icons/add.svg");
                 label: Texts.get("clips.new_folder");
@@ -277,8 +220,7 @@ export component FilesPanel inherits Rectangle {
             }
         }
         Segments {
-            background: Theme.control;
-            horizontal-stretch: 1;
+            even: true;
             options: [Texts.get("files.clips"), Texts.get("files.cuts")];
             index: FilesState.tab;
             chosen(index) => { FilesState.choose-tab(index); }
@@ -338,7 +280,10 @@ export component FilesPanel inherits Rectangle {
 
             if FilesState.rows.length == 0: Text {
                 width: parent.width - 2 * Theme.space-m;
-                text: FilesState.tab == 1 ? Texts.get("files.no_cuts") : Texts.get("files.no_clips");
+                text: ClipsState.unreadable != "" ? Texts.get("clips.unreadable")
+                    : ClipsState.is-loading ? Texts.get("clips.loading")
+                    : FilesState.tab == 1 ? Texts.get("files.no_cuts")
+                    : Texts.get("files.no_clips");
                 color: Theme.text-muted;
                 font-size: 13px;
                 horizontal-alignment: center;

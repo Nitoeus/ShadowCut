@@ -35,6 +35,8 @@ struct Running {
     path: PathBuf,
     /// Only kept alive.
     _player: Player,
+    /// How much of the clip is shown, in microseconds.
+    length: i64,
     is_over: bool,
 }
 
@@ -69,6 +71,7 @@ fn play(app: &App, id: u64, path: PathBuf, footage: Footage) {
     let mut edit = footage.unchanged();
     // Without tracks, not even a silent sound output is opened.
     edit.tracks.clear();
+    let length = footage.info().length.clamp(1, LONGEST);
     let area = (LARGEST_PICTURE.0 as f32, LARGEST_PICTURE.1 as f32);
     let size = editor::fit(footage.info().size, area, LARGEST_PICTURE);
     let player = player_link::start(footage, edit, size, move |report| {
@@ -91,6 +94,7 @@ fn play(app: &App, id: u64, path: PathBuf, footage: Footage) {
         id,
         path,
         _player: player,
+        length,
         is_over: false,
     }));
 }
@@ -107,6 +111,7 @@ pub fn stop(app: &App) {
     }
     drop(running);
     state.set_picture(Image::default());
+    state.set_progress(0.0);
     previews
         .cleanup
         .start(TimerMode::SingleShot, CLEANUP_DELAY, || {
@@ -160,8 +165,12 @@ impl PlayerView for Running {
         }
     }
 
-    fn show_playback(&mut self, _app: &App, position: Position) {
+    fn show_playback(&mut self, app: &App, position: Position) {
         self.is_over = position.time >= LONGEST;
+        let progress = position.time as f64 / self.length as f64;
+        app.ui
+            .global::<LivePreview>()
+            .set_progress(progress.min(1.0) as f32);
     }
 
     fn playback_ended(&mut self, _app: &App) {

@@ -1,0 +1,136 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Choice, ChoiceId, SettingsState, ToggleId } from "../state.slint";
+import { Dropdown } from "dropdown.slint";
+import { Segments } from "segments.slint";
+import { Toggle } from "toggle.slint";
+
+/// The name of the settings that follow.
+export component PartTitle inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> hint;
+
+    height: 56px;
+    padding-top: 24px;
+    padding-bottom: 10px;
+    spacing: 10px;
+    alignment: start;
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-family: Theme.title-font;
+        font-size: 16px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    if root.hint != "": Text {
+        text: root.hint;
+        color: Theme.text-muted;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+/// Related settings below each other.
+export component Group inherits Rectangle {
+    border-radius: 16px;
+    background: Theme.layer;
+    vertical-stretch: 0;
+    VerticalLayout {
+        padding: 6px;
+        padding-left: 20px;
+        padding-right: 20px;
+        @children
+    }
+}
+
+/// One setting: its name on the left, and what changes it on the right.
+export component SettingLine inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    /// How wide the control is. Without it, the control takes what it needs.
+    in property <length> control-width;
+    /// A wide control moves below the name if there is little room.
+    property <bool> is-high: root.control-width > 0px && root.width < root.control-width + 170px;
+
+    min-height: root.is-high ? words.preferred-height + controls.preferred-height + 30px
+        : max(60px, words.preferred-height + 16px, controls.preferred-height + 16px);
+    preferred-height: self.min-height;
+    vertical-stretch: 0;
+
+    words := VerticalLayout {
+        x: 0;
+        y: root.is-high ? 12px : (root.height - self.height) / 2;
+        width: root.is-high ? root.width : max(60px, root.width - controls.width - Theme.space-xl);
+        height: self.preferred-height;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+        if root.hint != "": Text {
+            text: root.hint;
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            wrap: word-wrap;
+        }
+    }
+    controls := HorizontalLayout {
+        x: root.is-high ? 0px : root.width - self.width;
+        y: root.is-high ? words.y + words.height + 8px : (root.height - self.height) / 2;
+        width: root.control-width > 0px ? min(root.control-width, root.width) : self.preferred-width;
+        height: self.preferred-height;
+        spacing: Theme.space-s;
+        @children
+    }
+}
+
+/// Chooses from a list that opens.
+export component ChoiceLine inherits SettingLine {
+    in property <ChoiceId> id;
+    in property <Choice> choice;
+    callback opened();
+
+    control-width: 240px;
+    Dropdown {
+        width: min(root.control-width, root.width);
+        label: root.title;
+        options: root.choice.options;
+        index: root.choice.index;
+        opened => { root.opened(); }
+        chosen(index) => { SettingsState.choose(root.id, index); }
+    }
+}
+
+/// Chooses one of a few values that are all visible.
+export component SegmentLine inherits SettingLine {
+    in property <ChoiceId> id;
+    in property <Choice> choice;
+
+    control-width: 420px;
+    Segments {
+        width: min(root.control-width, root.width);
+        options: root.choice.options;
+        index: root.choice.index;
+        chosen(index) => { SettingsState.choose(root.id, index); }
+    }
+}
+
+export component SwitchLine inherits SettingLine {
+    in property <bool> on;
+    callback toggled(on: bool);
+
+    Toggle {
+        label: root.title;
+        on: root.on;
+        toggled(on) => { root.toggled(on); }
+    }
+}
+
+export component ToggleLine inherits SwitchLine {
+    in property <ToggleId> id;
+
+    toggled(on) => { SettingsState.toggle(self.id, on); }
+}

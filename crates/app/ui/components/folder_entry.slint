@@ -1,0 +1,192 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
+import { ClipDrag } from "../clip_drag_state.slint";
+import { ClipMenuState } from "../clip_menu_state.slint";
+import { Hint } from "hint.slint";
+import { SelectSign } from "select_sign.slint";
+
+/// A game or folder in the list next to the clips. Clips can be dropped on it.
+export component FolderEntry inherits Rectangle {
+    in property <string> title;
+    in property <string> details;
+    in property <image> cover;
+    /// Stands in for a missing picture.
+    in property <image> icon;
+    in property <color> icon-color: root.selected ? Theme.accent-text : Theme.text-muted;
+    in property <bool> selected;
+    in property <bool> pinned;
+    /// Its menu is open.
+    in property <bool> is-asked;
+    /// Would get the clips below the mouse.
+    in property <bool> is-target;
+    /// Only the picture has room.
+    in property <bool> compact;
+    /// Can be marked, to do something with several folders.
+    in property <bool> selectable;
+    in property <bool> marked;
+    out property <bool> has-focus: focus.has-focus;
+    callback clicked();
+    callback menu-wanted(x: length, y: length, by-key: bool);
+    callback mark();
+    callback mark-to();
+    callback delete-wanted();
+
+    property <bool> is-lit: touch.has-hover || sign.has-hover || root.is-asked;
+    property <bool> is-marking: ClipsState.selected-folders > 0;
+    property <bool> with-control;
+    property <bool> with-shift;
+    property <bool> has-keys: focus.has-focus;
+    changed has-keys => { ClipsState.key-holders += root.has-keys ? 1 : -1; }
+    changed is-asked => {
+        if (!root.is-asked) {
+            focus.focus();
+        }
+    }
+
+    function press() {
+        if (root.selectable && root.with-shift) {
+            root.mark-to();
+        } else if (root.selectable && (root.with-control || root.is-marking)) {
+            root.mark();
+        } else {
+            ClipsState.select-no-folders();
+            root.clicked();
+        }
+    }
+
+    height: ClipDrag.folder-height;
+    vertical-stretch: 0;
+    border-radius: 11px;
+    border-width: focus.has-focus || root.is-target || root.marked ? 2px : 0px;
+    border-color: focus.has-focus ? Theme.focus : Theme.accent;
+    background: root.is-target || root.marked ? Theme.accent-soft
+        : root.selected ? Theme.selected
+        : root.is-lit ? Theme.veil
+        : transparent;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: tab;
+    accessible-label: root.title;
+    accessible-description: root.details;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    HorizontalLayout {
+        padding-left: root.compact ? (root.width - 36px) / 2 : 9px;
+        padding-right: root.compact ? 0px : 9px;
+        spacing: Theme.space-m;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: Theme.radius;
+                background: Theme.control;
+                clip: true;
+                if root.cover.width > 0: Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.cover;
+                    image-fit: ImageFit.cover;
+                }
+                if root.cover.width == 0: Image {
+                    source: root.icon;
+                    colorize: root.icon-color;
+                    width: 20px;
+                    height: 20px;
+                }
+            }
+        }
+        if !root.compact: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                height: 19px;
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-body;
+                font-weight: root.selected ? 600 : 400;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                height: 16px;
+                text: root.is-target ? Texts.get("clips.move_here") : root.details;
+                color: root.is-target ? Theme.accent-text : Theme.text-quiet;
+                font-size: Theme.font-tiny;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        if root.pinned && !root.compact: VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/pin.svg");
+                colorize: Theme.text-quiet;
+                width: 14px;
+                height: 14px;
+            }
+        }
+    }
+
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (root.selectable && event.modifiers.control && event.text == " ") {
+                root.mark();
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            if (root.selectable && event.text == Key.Delete && (root.marked || !root.is-marking)) {
+                root.delete-wanted();
+                return accept;
+            }
+            if (ClipMenuState.is-menu-key(event)) {
+                root.menu-wanted(root.absolute-position.x + root.width / 2, root.absolute-position.y + root.height, true);
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Hint.hide();
+            root.press();
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.with-control = event.modifiers.control;
+                root.with-shift = event.modifiers.shift;
+                if (event.button == PointerEventButton.right) {
+                    root.menu-wanted(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
+                }
+            }
+        }
+        changed has-hover => {
+            if (root.compact) {
+                Hint.hover(self.has-hover, root.title, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+            }
+        }
+    }
+    // Lies on the picture, and only appears while folders are marked.
+    sign := SelectSign {
+        x: root.compact ? (root.width - self.width) / 2 : 9px + (36px - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        shown: root.selectable && root.is-marking;
+        selected: root.marked;
+        label: Texts.get("clips.select") + ": " + root.title;
+        clicked => {
+            if (self.with-shift) {
+                root.mark-to();
+            } else {
+                root.mark();
+            }
+        }
+    }
+}

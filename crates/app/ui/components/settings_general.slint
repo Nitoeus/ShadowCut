@@ -1,0 +1,138 @@
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ExportQueue } from "../export_queue_state.slint";
+import { ChoiceId, SettingsState, ToggleId } from "../state.slint";
+import { AppButton } from "button.slint";
+import { LengthSlider } from "length_slider.slint";
+import { ChoiceLine, Group, PartTitle, SegmentLine, SettingLine, ToggleLine } from "setting_line.slint";
+import { UpdateLine } from "update_card.slint";
+
+export component ReplaySettings inherits VerticalLayout {
+    alignment: start;
+    PartTitle { text: Texts.get("settings.replay_title"); }
+    Group {
+        ToggleLine {
+            title: Texts.get("settings.replay_on");
+            hint: SettingsState.replay-description;
+            id: ToggleId.replay;
+            on: SettingsState.replay-enabled;
+        }
+        SegmentLine {
+            title: Texts.get("settings.replay_length");
+            id: ChoiceId.replay-length;
+            choice: SettingsState.replay-length;
+        }
+        SettingLine {
+            title: Texts.get("settings.replay_exact");
+            hint: Texts.get("settings.replay_exact_hint");
+            control-width: 420px;
+            LengthSlider {
+                label: Texts.get("settings.replay_length");
+                minutes-unit: Texts.get("unit.minutes_field");
+                seconds-unit: Texts.get("unit.seconds_field");
+                seconds: SettingsState.replay-seconds;
+                chosen(seconds) => { SettingsState.set-replay-length(seconds); }
+            }
+        }
+    }
+}
+
+export component GeneralSettings inherits VerticalLayout {
+    alignment: start;
+    PartTitle { text: Texts.get("nav.clips"); }
+    Group {
+        SettingLine {
+            title: Texts.get("settings.folder");
+            hint: SettingsState.output-folder;
+            AppButton {
+                text: Texts.get("settings.folder_change");
+                clicked => { SettingsState.change-folder(); }
+            }
+        }
+        ChoiceLine {
+            title: Texts.get("settings.clips_limit");
+            hint: Texts.get("settings.clips_limit_hint");
+            id: ChoiceId.clips-limit;
+            choice: SettingsState.clips-limit;
+        }
+    }
+    PartTitle { text: "ShadowCut"; }
+    Group {
+        ChoiceLine {
+            title: Texts.get("settings.language");
+            id: ChoiceId.language;
+            choice: SettingsState.language;
+        }
+        ToggleLine {
+            title: Texts.get("settings.autostart");
+            hint: Texts.get("settings.autostart_hint");
+            id: ToggleId.autostart;
+            on: SettingsState.autostart;
+        }
+        ToggleLine {
+            title: Texts.get("settings.notices");
+            hint: Texts.get("settings.notices_hint");
+            id: ToggleId.notices;
+            on: SettingsState.notices;
+        }
+        SettingLine {
+            title: Texts.get("settings.quit");
+            hint: ExportQueue.closes-when-done ? Texts.get("settings.quit_waits") : Texts.get("settings.quit_hint");
+            AppButton {
+                text: ExportQueue.closes-when-done ? Texts.get("clips.delete_no") : Texts.get("settings.quit_now");
+                label: Texts.get("settings.quit") + ": " + self.text;
+                clicked => {
+                    if (ExportQueue.closes-when-done) {
+                        ExportQueue.stay-open();
+                    } else {
+                        SettingsState.quit-everything();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AboutSettings inherits VerticalLayout {
+    alignment: start;
+    PartTitle { text: Texts.get("settings.about_title"); }
+    Group {
+        HorizontalLayout {
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: Theme.space-l;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("../../../../assets/icon.svg");
+                    width: 48px;
+                    height: 48px;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: "ShadowCut " + SettingsState.app-version;
+                    color: Theme.text;
+                    font-size: Theme.font-title;
+                    font-weight: 600;
+                }
+                Text {
+                    text: Texts.get("settings.licenses");
+                    color: Theme.text-muted;
+                    font-size: Theme.font-small;
+                    wrap: word-wrap;
+                }
+            }
+            AboutSlint {
+                width: 120px;
+                height: 92px;
+            }
+        }
+    }
+    PartTitle { text: Texts.get("update.title"); }
+    Group { UpdateLine { } }
+}

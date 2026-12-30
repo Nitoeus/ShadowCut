@@ -3,9 +3,16 @@ import { Texts } from "../texts.slint";
 import { EditorState, SoundRow } from "../editor_state.slint";
 import { Grip } from "grip.slint";
 import { IconToggle } from "icon_toggle.slint";
+import { Dot } from "layout.slint";
 import { Slider } from "slider.slint";
 
-/// The name of a sound and everything that changes it as a whole.
+component SoundToggle inherits IconToggle {
+    width: 26px;
+    height: 26px;
+}
+
+/// The name of a sound and everything that changes it as a whole. The slider
+/// appears below the mouse, so the names have all the room otherwise.
 export component SoundLabel inherits Rectangle {
     in property <SoundRow> sound;
     in property <int> index;
@@ -14,77 +21,83 @@ export component SoundLabel inherits Rectangle {
     in-out property <int> follow <=> grip.follow;
 
     property <color> tint: Theme.sound(root.sound.kind, root.sound.brand);
+    property <bool> has-slider: hover.has-hover || volume.pressed || volume.has-focus;
+    property <bool> has-percent: root.width >= 180px;
 
-    border-radius: 6px;
-    background: root.target >= 0 ? Theme.control : transparent;
+    border-radius: Theme.radius;
+    background: root.target >= 0 ? Theme.raised : transparent;
 
-    HorizontalLayout {
-        spacing: Theme.space-xs;
-
-        grip := Grip {
-            index: root.index;
-            name: root.sound.name;
-            count: EditorState.sounds.length;
-            row-distance: root.row-distance;
-            moved(from, to) => { EditorState.move-sound(from, to); }
-        }
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 4px;
-                height: 30px;
-                border-radius: 2px;
-                background: root.sound.silenced ? Theme.control-hover : root.tint;
+    hover := TouchArea {
+        HorizontalLayout {
+            spacing: 9px;
+            VerticalLayout {
+                alignment: center;
+                grip := Grip {
+                    height: 16px;
+                    index: root.index;
+                    name: root.sound.name;
+                    count: EditorState.sounds.length;
+                    row-distance: root.row-distance;
+                    moved(from, to) => { EditorState.move-sound(from, to); }
+                }
             }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            padding-left: Theme.space-xs;
+            VerticalLayout {
+                alignment: center;
+                Dot { background: root.sound.silenced ? Theme.control-hover : root.tint; }
+            }
+            Text {
+                text: root.sound.name;
+                color: root.sound.silenced ? Theme.text-muted : Theme.text;
+                font-size: 13px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                min-width: 40px;
+                overflow: elide;
+            }
+            VerticalLayout {
+                alignment: center;
+                volume := Slider {
+                    // The keyboard must be able to find it at any time.
+                    width: root.has-slider ? max(56px, root.width * 0.28) : 1px;
+                    opacity: root.has-slider ? 1 : 0;
+                    label: Texts.get("editor.volume") + ": " + root.sound.name;
+                    value: root.sound.volume;
+                    maximum: 2;
+                    normal: 1;
+                    active: !root.sound.silenced;
+                    tint: root.tint;
+                    changed-to(volume) => { EditorState.set-volume(root.index, volume); }
+                    released => { EditorState.gesture-done(); }
+                }
+            }
+            if root.has-percent: Text {
+                width: 38px;
+                text: Texts.percent(root.sound.volume);
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
             HorizontalLayout {
-                spacing: Theme.space-xs;
-                Text {
-                    text: root.sound.name;
-                    color: root.sound.silenced ? Theme.text-muted : Theme.text;
-                    font-size: Theme.font-small;
-                    horizontal-stretch: 1;
-                    overflow: elide;
+                VerticalLayout {
+                    alignment: center;
+                    SoundToggle {
+                        icon: @image-url("../icons/solo.svg");
+                        label: (root.sound.solo ? Texts.get("editor.solo_off") : Texts.get("editor.solo")) + ": " + root.sound.name;
+                        active: root.sound.solo;
+                        clicked => { EditorState.toggle-solo(root.index); }
+                    }
                 }
-                if root.width >= 180px: Text {
-                    text: Texts.percent(root.sound.volume);
-                    color: Theme.text-muted;
-                    font-size: 11px;
-                    vertical-alignment: center;
+                VerticalLayout {
+                    alignment: center;
+                    SoundToggle {
+                        icon: root.sound.muted ? @image-url("../icons/muted.svg") : @image-url("../icons/sound.svg");
+                        label: (root.sound.muted ? Texts.get("editor.unmute") : Texts.get("editor.mute")) + ": " + root.sound.name;
+                        active: root.sound.muted;
+                        active-color: Theme.danger-text;
+                        clicked => { EditorState.mute(root.index); }
+                    }
                 }
-            }
-            Slider {
-                label: Texts.get("editor.volume") + ": " + root.sound.name;
-                value: root.sound.volume;
-                maximum: 2;
-                normal: 1;
-                active: !root.sound.silenced;
-                tint: root.tint;
-                changed-to(volume) => { EditorState.set-volume(root.index, volume); }
-                released => { EditorState.gesture-done(); }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            IconToggle {
-                icon: @image-url("../icons/solo.svg");
-                label: (root.sound.solo ? Texts.get("editor.solo_off") : Texts.get("editor.solo")) + ": " + root.sound.name;
-                active: root.sound.solo;
-                clicked => { EditorState.toggle-solo(root.index); }
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            IconToggle {
-                icon: root.sound.muted ? @image-url("../icons/muted.svg") : @image-url("../icons/sound.svg");
-                label: (root.sound.muted ? Texts.get("editor.unmute") : Texts.get("editor.mute")) + ": " + root.sound.name;
-                active: root.sound.muted;
-                active-color: Theme.danger;
-                clicked => { EditorState.mute(root.index); }
             }
         }
     }

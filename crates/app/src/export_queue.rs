@@ -1,6 +1,6 @@
 //! Writes new clips one after another, while the user goes on with others.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +18,7 @@ use crate::clip_texts::counted;
 use crate::clips_page;
 use crate::editor;
 use crate::export_job::{self, ExportJob};
+use crate::leaving;
 use crate::ui::ExportQueue as State;
 
 pub struct Task {
@@ -62,8 +63,6 @@ struct Running {
 pub struct ExportQueue {
     waiting: RefCell<VecDeque<Task>>,
     running: RefCell<Option<Running>>,
-    /// The window closes as soon as the last file was let go.
-    is_closing: Cell<bool>,
 }
 
 pub fn connect(app: &App) {
@@ -72,7 +71,7 @@ pub fn connect(app: &App) {
     state.on_cancel_all(|| with_app(cancel_all));
     state.on_close_anyway(|| {
         with_app(|app| {
-            app.exports.is_closing.set(true);
+            leaving::close_when_done(app);
             cancel_all(app);
             start_next(app);
         });
@@ -150,18 +149,17 @@ fn start_next(app: &App) {
                 let job = Some(job);
                 app.exports.running.replace(Some(Running { job, paths }));
             }
-            Err(error) => app
-                .toasts
-                .problem(app, "editor.export_failed", &error.to_string()),
+            Err(error) => {
+                leaving::stay(app);
+                app.toasts
+                    .problem(app, "editor.export_failed", &error.to_string());
+            }
         }
     }
     show(app);
     if !is_busy(app) {
         app.ui.global::<State>().set_asks_to_close(false);
-        if app.exports.is_closing.take() {
-            // Fails only without a window, when there is nothing to hide.
-            let _ = app.ui.hide();
-        }
+        leaving::go_on();
     }
 }
 
@@ -286,13 +284,13 @@ fn saved(app: &App, target: PathBuf) {
     clips_page::refresh(app);
 }
 
-fn failed(app: &App, title: &str, error: &EditorError) {
-    match error {
-        EditorError::Cancelled => {}
-        EditorError::Silent => {
-            let reason = app.texts().get("export.silent");
-            app.toasts.problem(app, title, &reason);
-        }
-        error => app.toasts.problem(app, title, &error.to_string()),
+/// Tells why a file could not be written, unless the user stopped it.
+pub fn failed(app: &App, title: &str, error: &EditorError) {
+    if matches!(error, EditorError::Cancelled) {
+        return;
     }
+    // Nobody would see it in a window that closes.
+    leaving::stay(app);
+    let reason = export_job::reason(error, &app.texts());
+    app.toasts.problem(app, title, &reason);
 }

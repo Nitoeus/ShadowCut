@@ -20,6 +20,14 @@ impl VideoCodec {
             Self::Hevc => "NVENC HEVC",
         }
     }
+
+    /// The most pixels in a row or column that the encoder takes.
+    pub fn largest_side(self) -> u32 {
+        match self {
+            Self::H264 => 4096,
+            Self::Hevc => 8192,
+        }
+    }
 }
 
 /// How evenly the encoder spreads its data.

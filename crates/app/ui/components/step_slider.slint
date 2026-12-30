@@ -1,0 +1,49 @@
+import { Theme } from "../theme.slint";
+import { Slider } from "slider.slint";
+
+/// Chooses one of several values that have an order, such as a bitrate.
+export component StepSlider inherits HorizontalLayout {
+    in property <[string]> options;
+    in property <int> index;
+    /// The value with a small line, or none.
+    in property <int> recommended: -1;
+    in property <string> label;
+    /// Only when the mouse lets go, because every change starts the replay anew.
+    callback chosen(index: int);
+
+    property <int> last: max(1, root.options.length - 1);
+    /// The value below the mouse while it drags, otherwise -1.
+    property <int> dragged: -1;
+    property <int> shown: root.dragged < 0 ? root.index : root.dragged;
+
+    spacing: 14px;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Slider {
+            label: root.label + ": " + root.options[root.shown];
+            value: max(0, root.shown) / root.last;
+            normal: root.recommended < 0 ? -1 : root.recommended / root.last;
+            step: 1 / root.last;
+            changed-to(at) => { root.dragged = round(at * root.last); }
+            released => {
+                if (root.dragged >= 0) {
+                    if (root.dragged != root.index) {
+                        root.chosen(root.dragged);
+                    }
+                    root.dragged = -1;
+                }
+            }
+        }
+    }
+    Text {
+        width: 66px;
+        height: 34px;
+        text: root.options[root.shown];
+        color: Theme.text;
+        font-size: Theme.font-body;
+        font-weight: 600;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}

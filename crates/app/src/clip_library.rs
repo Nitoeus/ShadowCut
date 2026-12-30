@@ -110,7 +110,6 @@ impl SortOrder {
 #[derive(Clone, Debug, Default)]
 pub struct Filter {
     pub game: Option<String>,
-    pub kind: Option<ClipKind>,
     pub search: String,
 }
 
@@ -187,12 +186,12 @@ pub fn games(found: &Found, steam: &[SteamGame], pinned: &[String]) -> Vec<Game>
         .collect()
 }
 
-/// The places of the wanted clips in `files`. `title` is what the user sees as
-/// the name of the game, which may differ from the one in the file.
+/// The places of the wanted clips in `files`. `shown` is what the user sees of a
+/// clip, such as its date, which is written in another way in its name.
 pub fn select(
     files: &[ClipFile],
     filter: &Filter,
-    title: impl Fn(&ClipFile) -> String,
+    shown: impl Fn(&ClipFile) -> String,
 ) -> Vec<usize> {
     let words = words(&filter.search);
     let is_wanted = |file: &ClipFile| {
@@ -200,10 +199,9 @@ pub fn select(
             .game
             .as_ref()
             .is_none_or(|key| *key == game_key(&file.game))
-            && filter.kind.is_none_or(|kind| kind == file.kind)
             && (words.is_empty()
                 || contains_all(
-                    &format!("{} {} {}", file.game, title(file), file.name()),
+                    &format!("{} {} {}", file.game, shown(file), file.name()),
                     &words,
                 ))
     };
@@ -325,17 +323,15 @@ mod tests {
     }
 
     #[test]
-    fn filters_by_game_kind_and_words() {
+    fn filters_by_game_and_words() {
         let title = |file: &ClipFile| file.game.replace("Cyberpunk", "Night City");
         let found = |filter| select(&files(), &filter, title);
         assert_eq!(found(Filter::default()), [0, 1, 2]);
-        let mut filter = Filter {
+        let filter = Filter {
             game: Some("cyberpunk2077".to_owned()),
             ..Filter::default()
         };
-        assert_eq!(found(filter.clone()), [0, 2]);
-        filter.kind = Some(ClipKind::Recording);
-        assert_eq!(found(filter), [2]);
+        assert_eq!(found(filter), [0, 2]);
         let search = |search: &str| Filter {
             search: search.to_owned(),
             ..Filter::default()
@@ -345,6 +341,34 @@ mod tests {
         assert!(found(search("isik")).is_empty());
         assert_eq!(found(search("IŞIK")), [1]);
         assert_eq!(found(search("ışı")), [1]);
+    }
+
+    #[test]
+    fn finds_a_clip_by_its_date_in_the_form_that_is_shown() {
+        let turkish = "22.12.2026 21:15 22 Aralık 2026 Salı Dün";
+        let english = "12/22/2026 9:15 PM Tuesday, December 22, 2026 Yesterday";
+        for (shown, search) in [
+            (turkish, "22.12"),
+            (turkish, "21:15"),
+            (turkish, "22.12.2026 21:15"),
+            (turkish, "aralik salı"),
+            (turkish, "dün"),
+            (english, "12/22"),
+            (english, "9:15"),
+            (english, "12/22/2026 9:15 pm"),
+            (english, "december tuesday"),
+            (english, "Yesterday"),
+        ] {
+            let filter = Filter {
+                search: search.to_owned(),
+                ..Filter::default()
+            };
+            let shown = |file: &ClipFile| match file.kind {
+                ClipKind::Edited => shown.to_owned(),
+                _ => String::new(),
+            };
+            assert_eq!(select(&files(), &filter, shown), [1], "{search}");
+        }
     }
 
     #[test]

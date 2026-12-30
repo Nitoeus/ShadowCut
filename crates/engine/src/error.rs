@@ -13,6 +13,8 @@ pub enum EngineError {
     AudioSource { track: String, source: AudioError },
     #[error("the {0} thread stopped unexpectedly")]
     ThreadCrashed(&'static str),
+    #[error("the computer was asleep")]
+    Asleep,
     #[error("a recording is already running")]
     AlreadyRecording,
     #[error("no recording is running")]
@@ -23,6 +25,17 @@ pub enum EngineError {
     ReplayEmpty,
     #[error("instant replay could not use its storage: {0}")]
     ReplayStorage(#[source] std::io::Error),
+}
+
+impl EngineError {
+    /// Whether nothing is broken, so a new session will work as soon as the
+    /// computer is awake and has a monitor.
+    pub fn is_interruption(&self) -> bool {
+        matches!(
+            self,
+            Self::Asleep | Self::Capture(CaptureError::MonitorMissing)
+        )
+    }
 }
 
 pub type Result<T> = std::result::Result<T, EngineError>;

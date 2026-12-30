@@ -9,7 +9,7 @@ use crate::tracks::TrackId;
 const FPS_RANGE: RangeInclusive<u32> = 24..=240;
 const HEIGHT_RANGE: RangeInclusive<u32> = 360..=4320;
 const BITRATE_RANGE: RangeInclusive<u32> = 2..=200;
-/// Enough for fast scenes with HEVC.
+/// What older versions recorded at most if small files were wanted.
 const SMALL_MBPS: u32 = 15;
 const REPLAY_RANGE: RangeInclusive<u32> = 15..=1200;
 
@@ -49,9 +49,11 @@ pub struct VideoConfig {
     pub height: Option<u32>,
     pub fps: u32,
     pub bitrate_mbps: u32,
-    /// Records with HEVC and few bits, whatever is chosen above.
-    pub small_files: bool,
     pub show_cursor: bool,
+    /// Only older versions wrote this. [`Settings::sanitized`] turns it into a
+    /// codec and a bitrate.
+    #[serde(skip_serializing)]
+    pub small_files: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +82,9 @@ pub struct AudioConfig {
     pub microphone_device: Option<MicrophoneDevice>,
     /// The order the user chose. See [`AudioConfig::tracks`].
     pub order: Vec<TrackId>,
+    /// Tracks that are left out of recordings, until they are switched on again.
+    /// See [`AudioConfig::switch`].
+    pub switched_off: Vec<TrackId>,
 }
 
 /// A microphone, with its name for when it is not connected.
@@ -187,6 +192,8 @@ impl Settings {
             known.push(name);
             is_new
         });
+        self.audio.forget_old_switches();
+        self.video.replace_small_files();
         self.hotkeys.free_mark();
         self
     }
@@ -216,28 +223,17 @@ impl Default for VideoConfig {
             height: None,
             fps: 60,
             bitrate_mbps: 40,
-            small_files: false,
             show_cursor: true,
+            small_files: false,
         }
     }
 }
 
 impl VideoConfig {
-    /// The codec that recordings really get.
-    pub fn used_codec(&self) -> Codec {
-        if self.small_files {
-            Codec::Hevc
-        } else {
-            self.codec
-        }
-    }
-
-    /// The same for the bitrate.
-    pub fn used_mbps(&self) -> u32 {
-        if self.small_files {
-            self.bitrate_mbps.min(SMALL_MBPS)
-        } else {
-            self.bitrate_mbps
+    fn replace_small_files(&mut self) {
+        if std::mem::take(&mut self.small_files) {
+            self.codec = Codec::Hevc;
+            self.bitrate_mbps = self.bitrate_mbps.min(SMALL_MBPS);
         }
     }
 }
@@ -259,6 +255,7 @@ impl Default for AudioConfig {
             microphone: MicrophoneMode::PushToTalk,
             microphone_device: None,
             order: Vec::new(),
+            switched_off: Vec::new(),
         }
     }
 }
@@ -291,13 +288,18 @@ mod tests {
     }
 
     #[test]
-    fn small_files_keep_the_choice_of_the_user() {
-        let mut video = VideoConfig::default();
-        assert_eq!((video.used_codec(), video.used_mbps()), (Codec::H264, 40));
-        video.small_files = true;
-        assert_eq!((video.used_codec(), video.used_mbps()), (Codec::Hevc, 15));
-        video.bitrate_mbps = 8;
-        assert_eq!(video.used_mbps(), 8);
+    fn small_files_of_older_versions_stay_small() {
+        let load = |video: &str| {
+            let text = format!(r#"{{"video": {{{video}}}}}"#);
+            let settings: Settings = serde_json::from_str(&text).unwrap();
+            let video = settings.sanitized().video;
+            assert!(!video.small_files);
+            (video.codec, video.bitrate_mbps)
+        };
+        assert_eq!(load(r#""small_files": true"#), (Codec::Hevc, 15));
+        let smaller = r#""small_files": true, "bitrate_mbps": 8"#;
+        assert_eq!(load(smaller), (Codec::Hevc, 8));
+        assert_eq!(load(r#""small_files": false"#), (Codec::H264, 40));
     }
 
     #[test]

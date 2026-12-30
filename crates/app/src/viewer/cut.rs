@@ -12,6 +12,8 @@ use crate::app::{App, in_window, with_app};
 use crate::clips_page;
 use crate::export_choices;
 use crate::export_job;
+use crate::export_queue;
+use crate::leaving;
 use crate::ui::ViewerState;
 
 pub fn connect(app: &App) {
@@ -97,6 +99,7 @@ fn start(app: &App) {
 }
 
 fn finish(app: &App, result: Result<(), EditorError>, target: PathBuf) {
+    leaving::go_on();
     // Another one may already be running.
     if matches!(result, Err(EditorError::Cancelled)) {
         return;
@@ -110,8 +113,6 @@ fn finish(app: &App, result: Result<(), EditorError>, target: PathBuf) {
             app.toasts.saved(app, "editor.exported", target);
             clips_page::refresh(app);
         }
-        Err(error) => app
-            .toasts
-            .problem(app, "editor.export_failed", &error.to_string()),
+        Err(error) => export_queue::failed(app, "editor.export_failed", &error),
     }
 }

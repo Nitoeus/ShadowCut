@@ -24,13 +24,7 @@ export component PageFrame inherits Rectangle {
     }
 }
 
-/// Thin hairline dividing rows inside a Fluent card.
-export component Divider inherits Rectangle {
-    height: 1px;
-    background: Theme.divider;
-}
-
-/// Tinted square icon container used on Fluent row cards.
+/// An icon on a surface of its own.
 export component IconBadge inherits Rectangle {
     in property <image> icon;
     in property <color> tint: Theme.control;
@@ -40,7 +34,7 @@ export component IconBadge inherits Rectangle {
 
     width: root.size;
     height: root.size;
-    border-radius: 8px;
+    border-radius: Theme.radius-group;
     background: root.tint;
     horizontal-stretch: 0;
     vertical-stretch: 0;
@@ -53,111 +47,62 @@ export component IconBadge inherits Rectangle {
     }
 }
 
-/// A group of related entries, on a surface of its own.
+/// A short remark on a colored ground, such as "Draft".
+export component Tag inherits Rectangle {
+    in property <string> text;
+
+    height: 24px;
+    border-radius: self.height / 2;
+    background: Theme.accent-soft;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.text;
+            color: Theme.accent-text;
+            font-size: Theme.font-small;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+/// A small circle in the color of what stands behind it.
+export component Dot inherits Rectangle {
+    in property <length> size: 9px;
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+}
+
+/// Related entries on a surface of their own.
 export component Card inherits Rectangle {
-    in property <string> title;
-    in property <string> hint;
-    /// A short remark on the right of the title, rendered as a soft pill.
-    in property <string> remark;
+    in property <length> gap: Theme.space-m;
 
     background: Theme.surface;
-    border-width: 1px;
-    border-color: Theme.line;
-    border-radius: Theme.radius-large;
+    border-radius: Theme.radius-card;
 
     VerticalLayout {
-        padding: Theme.space-l;
-        spacing: Theme.space-m;
-
-        if root.title != "": VerticalLayout {
-            spacing: 2px;
-            HorizontalLayout {
-                spacing: Theme.space-m;
-                Text {
-                    text: root.title;
-                    color: Theme.text;
-                    font-size: Theme.font-title;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-                Rectangle { horizontal-stretch: 1; }
-                if root.remark != "": VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 24px;
-                        border-radius: 6px;
-                        background: Theme.accent-soft;
-                        HorizontalLayout {
-                            padding-left: Theme.space-s;
-                            padding-right: Theme.space-s;
-                            Text {
-                                text: root.remark;
-                                color: Theme.accent-text;
-                                font-size: Theme.font-small;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                        }
-                    }
-                }
-            }
-            if root.hint != "": Text {
-                text: root.hint;
-                color: Theme.text-muted;
-                font-size: Theme.font-small;
-                wrap: word-wrap;
-            }
-        }
+        padding: 18px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: root.gap;
         @children
     }
 }
 
-/// A label on the left (with optional Fluent icon box) and its control on the right.
-export component SettingRow inherits HorizontalLayout {
-    in property <string> title;
-    in property <string> hint;
-    in property <image> icon;
-
-    spacing: Theme.space-m;
-    min-height: Theme.control-height;
-
-    if root.icon.width > 0: VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 0;
-        IconBadge {
-            icon: root.icon;
-            size: 30px;
-            icon-size: 16px;
-            tint: Theme.control;
-            foreground: Theme.text-muted;
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 1;
-        spacing: 1px;
-        Text {
-            text: root.title;
-            color: Theme.text;
-            font-size: Theme.font-body;
-            overflow: elide;
-        }
-        if root.hint != "": Text {
-            text: root.hint;
-            color: Theme.text-muted;
-            font-size: Theme.font-small;
-            wrap: word-wrap;
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        horizontal-stretch: 0;
-        HorizontalLayout {
-            spacing: Theme.space-s;
-            @children
-        }
-    }
+/// The name of a card or of a part of a page.
+export component Heading inherits Text {
+    color: Theme.text;
+    font-family: Theme.title-font;
+    font-size: 16px;
+    font-weight: 600;
+    vertical-alignment: center;
 }
 
 /// Shows a hotkey the way it looks on a keyboard.
@@ -165,23 +110,18 @@ export component KeyLabel inherits Rectangle {
     in property <string> text;
     in property <bool> highlighted;
 
-    height: Theme.control-height;
-    width: chip.width;
+    height: 22px;
+    width: label.preferred-width + 16px;
     horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    background: root.highlighted ? Theme.accent-soft : Theme.control;
 
-    chip := Rectangle {
-        y: (parent.height - self.height) / 2;
-        width: label.preferred-width + 2 * Theme.space-s;
-        height: 24px;
-        border-radius: 5px;
-        background: root.highlighted ? Theme.accent-soft : Theme.control;
-
-        label := Text {
-            text: root.text;
-            color: root.highlighted ? Theme.accent-text : Theme.text-muted;
-            font-size: Theme.font-small;
-            vertical-alignment: center;
-            horizontal-alignment: center;
-        }
+    label := Text {
+        text: root.text;
+        color: root.highlighted ? Theme.accent-text : Theme.text-muted;
+        font-size: Theme.font-tiny;
+        vertical-alignment: center;
+        horizontal-alignment: center;
     }
 }

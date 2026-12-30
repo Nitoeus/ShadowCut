@@ -1,5 +1,41 @@
 # Changelog · Sürüm geçmişi
 
+## ShadowCut 1.6.0
+
+### English
+
+- **New look:** all pages are new, with calm surfaces instead of lines, and use the whole width of the window
+- **Record:** two large buttons start a recording and save the replay, next to the newest clip; every sound has its own switch, and the microphone comes right after the game
+- **While recording:** the page shows how large the file is and has a button that marks the moment
+- **Clips:** all games are in a list on the left, the kind of a clip is below its picture, and you see how much room is free
+- **Editor:** a larger preview, one line for each setting, and the piece at the playhead can be changed at once
+- **Quality:** four ready-made ones show what a minute needs, and how many hours still fit on the drive
+- **Look:** light or dark, seven colors and three sizes for the clips
+- **Search:** also finds the dates and times that are shown
+- **Fixed, recording:** a recording is finished before the computer shuts down or sleeps, and when its monitor changes or is unplugged
+- **Fixed, sound:** the microphone is tried again after a problem and follows the Windows default, and the first words after saving a replay are kept
+- **Fixed, keys:** AltGr can be a key for talking
+- **Fixed, clips:** those after the first 100 have pictures too, a message tells if the folder cannot be read, and nothing on network drives is deleted for good without asking
+- **Fixed, editor:** a draft with a missing clip is kept, files added right after each other all arrive, and more videos of phones and other programs are shown correctly
+- **Fixed, closing:** quitting and updating no longer end a running export without asking
+
+### Türkçe
+
+- **Yeni görünüm:** bütün sayfalar yenilendi; çizgi yerine sakin yüzeyler var ve pencerenin tüm genişliği kullanılıyor
+- **Kayıt:** iki büyük düğme kaydı başlatır ve tekrarı kaydeder, yanında en yeni klip durur; her sesin kendi anahtarı vardır ve mikrofon oyunun hemen altındadır
+- **Kayıt sürerken:** sayfada dosyanın boyutu ve anı işaretleyen bir düğme görünür
+- **Klipler:** bütün oyunlar solda listelenir, klibin türü resmin altında yazar, ne kadar yer kaldığı görünür
+- **Düzenleyici:** önizleme daha büyük, her ayar tek satırda ve oynatma çizgisindeki parça hemen değiştirilebilir
+- **Kalite:** dört hazır seçenek bir dakikanın ne kadar tuttuğunu ve diske kaç saat daha sığacağını gösterir
+- **Görünüm:** açık veya koyu tema, yedi renk ve klipler için üç boyut
+- **Arama:** kartlarda yazan tarih ve saatleri de bulur
+- **Düzeltildi, kayıt:** bilgisayar kapanırken veya uyurken, ekran değişince ya da çıkarılınca kayıt düzgünce tamamlanır
+- **Düzeltildi, ses:** mikrofon sorundan sonra yeniden denenir ve Windows varsayılanını izler; tekrar kaydedildikten sonraki ilk sözler kaybolmaz
+- **Düzeltildi, tuşlar:** AltGr konuşma tuşu olabilir
+- **Düzeltildi, klipler:** ilk 100'den sonrakilerin de resmi vardır; klasör okunamazsa haber verilir, ağ sürücüsündeki klipler sormadan kalıcı silinmez
+- **Düzeltildi, düzenleyici:** klibi eksik olan taslak korunur, art arda eklenen dosyaların hepsi gelir, telefon ve başka programların videoları daha doğru gösterilir
+- **Düzeltildi, kapatma:** kapatma ve güncelleme, süren dışa aktarmayı artık sormadan bitirmez
+
 ## ShadowCut 1.5.1
 
 ### English

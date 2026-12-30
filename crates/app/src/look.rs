@@ -10,12 +10,16 @@ use slint::ComponentHandle;
 
 use crate::app::{App, with_app};
 use crate::clip_library::SortOrder;
-use crate::ui::{LookState, OpenModules};
-use crate::{accent, clips_page, live_preview};
+use crate::ui::{Brightness, LookState, Theme};
+use crate::{accent, clips_page, live_preview, windows_look};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Look {
+    /// These three are numbers of the window.
+    brightness: i32,
+    accent: i32,
+    card_size: i32,
     live_previews: bool,
     game_colors: bool,
     online_pictures: bool,
@@ -24,61 +28,16 @@ struct Look {
     timeline_height: f32,
     properties_width: f32,
     shows_properties: bool,
-    open_modules: Modules,
     /// Which clips come first, as a number of the window.
     clip_order: i32,
-}
-
-/// Which parts of the properties are open.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-struct Modules {
-    place: bool,
-    color: bool,
-    zoom: bool,
-    fade: bool,
-    sound: bool,
-}
-
-impl Default for Modules {
-    fn default() -> Self {
-        Self {
-            place: true,
-            color: true,
-            zoom: false,
-            fade: false,
-            sound: false,
-        }
-    }
-}
-
-impl From<Modules> for OpenModules {
-    fn from(open: Modules) -> Self {
-        Self {
-            place: open.place,
-            color: open.color,
-            zoom: open.zoom,
-            fade: open.fade,
-            sound: open.sound,
-        }
-    }
-}
-
-impl From<OpenModules> for Modules {
-    fn from(open: OpenModules) -> Self {
-        Self {
-            place: open.place,
-            color: open.color,
-            zoom: open.zoom,
-            fade: open.fade,
-            sound: open.sound,
-        }
-    }
 }
 
 impl Default for Look {
     fn default() -> Self {
         Self {
+            brightness: Brightness::Windows as i32,
+            accent: 0,
+            card_size: 1,
             live_previews: true,
             game_colors: true,
             online_pictures: true,
@@ -86,7 +45,6 @@ impl Default for Look {
             timeline_height: 0.0,
             properties_width: 0.0,
             shows_properties: true,
-            open_modules: Modules::default(),
             clip_order: 0,
         }
     }
@@ -95,6 +53,13 @@ impl Default for Look {
 pub fn connect(app: &App) {
     let state = app.ui.global::<LookState>();
     let look = read(&file());
+    state.set_brightness(match look.brightness {
+        1 => Brightness::Light,
+        2 => Brightness::Dark,
+        _ => Brightness::Windows,
+    });
+    state.set_accent(look.accent);
+    state.set_card_size(look.card_size.clamp(0, 2));
     state.set_live_previews(look.live_previews);
     state.set_game_colors(look.game_colors);
     state.set_online_pictures(look.online_pictures);
@@ -102,8 +67,8 @@ pub fn connect(app: &App) {
     state.set_timeline_height(look.timeline_height);
     state.set_properties_width(look.properties_width);
     state.set_shows_properties(look.shows_properties);
-    state.set_open_modules(look.open_modules.into());
     state.on_changed(|| with_app(changed));
+    follow_windows(app);
 
     let order = SortOrder::from_index(look.clip_order);
     state.set_clip_order(order.index());
@@ -118,9 +83,20 @@ pub fn connect(app: &App) {
     });
 }
 
+/// Called at the start, and whenever the colors of Windows change.
+pub fn follow_windows(app: &App) {
+    let theme = app.ui.global::<Theme>();
+    theme.set_windows_is_dark(windows_look::is_dark());
+    theme.set_brightness(app.ui.global::<LookState>().get_brightness());
+    accent::show_chosen(app);
+}
+
 fn changed(app: &App) {
     let state = app.ui.global::<LookState>();
     let look = Look {
+        brightness: state.get_brightness() as i32,
+        accent: state.get_accent(),
+        card_size: state.get_card_size(),
         live_previews: state.get_live_previews(),
         game_colors: state.get_game_colors(),
         online_pictures: state.get_online_pictures(),
@@ -128,12 +104,12 @@ fn changed(app: &App) {
         timeline_height: state.get_timeline_height(),
         properties_width: state.get_properties_width(),
         shows_properties: state.get_shows_properties(),
-        open_modules: state.get_open_modules().into(),
         clip_order: state.get_clip_order(),
     };
     if !look.live_previews {
         live_preview::stop(app);
     }
+    follow_windows(app);
     accent::show(app);
     clips_page::look_for_covers(app);
     if let Err(error) = write(&file(), look) {
@@ -166,15 +142,19 @@ mod tests {
         let file = folder.join("look.json");
         assert_eq!(read(&file), Look::default());
         let calm = Look {
+            brightness: 1,
             live_previews: false,
             files_width: 320.5,
             ..Look::default()
         };
         write(&file, calm).unwrap();
         assert_eq!(read(&file), calm);
-        // From before the sizes were remembered.
-        std::fs::write(&file, r#"{"live_previews":false,"game_colors":true}"#).unwrap();
-        assert_eq!(read(&file).files_width, 0.0);
+        // From before the sizes were remembered, and while modules could be closed.
+        let old = r#"{"live_previews":false,"open_modules":{"place":true}}"#;
+        std::fs::write(&file, old).unwrap();
+        let old = read(&file);
+        assert_eq!((old.files_width, old.card_size), (0.0, 1));
+        assert!(!old.live_previews);
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

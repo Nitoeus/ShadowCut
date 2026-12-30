@@ -13,9 +13,7 @@ use super::view::exact_clock;
 use super::with_session;
 use super::zooms::{ChosenZoom, NEW_ZOOM, visible_zooms};
 use crate::app::App;
-use crate::ui::{
-    EditorState, ModuleView, SettingId, SettingModule, SettingView, SoundSettings, ZoomSettings,
-};
+use crate::ui::{EditorState, SettingId, SettingModule, SettingView, SoundSettings, ZoomSettings};
 
 const SECOND: f32 = 1_000_000.0;
 /// Longer fades can only be typed or pulled on the timeline.
@@ -117,36 +115,23 @@ impl Session {
         state.set_has_one_picture(self.chosen_picture().is_some());
         state.set_has_zoom(zoom.is_some());
         state.set_has_several_zooms(self.zooms_of_selection().count() > 1);
-        let settings = ZoomSettings {
+        state.set_zoom_settings(ZoomSettings {
             factor: view(SettingId::Zoom),
             across: view(SettingId::Across),
             down: view(SettingId::Down),
             start: view(SettingId::Start),
             length: view(SettingId::Length),
-        };
-        state.set_zoom_module(ModuleView {
-            summary: if zoom.is_some() {
-                format!("{} · {}", settings.factor.text, settings.length.text).into()
-            } else {
-                Default::default()
-            },
-            // It has a button that removes it.
-            can_reset: false,
         });
-        state.set_zoom_settings(settings);
         let settings = SoundSettings {
             volume: view(SettingId::Volume),
             fade_in: view(SettingId::FadeIn),
             fade_out: view(SettingId::FadeOut),
         };
-        state.set_sound_module(ModuleView {
-            summary: settings.volume.text.clone(),
-            can_reset: settings.volume.can_reset
-                || settings.fade_in.can_reset
-                || settings.fade_out.can_reset,
-        });
+        let sounds = [&settings.volume, &settings.fade_in, &settings.fade_out];
+        state.set_has_new_sound(sounds.iter().any(|setting| setting.can_reset));
         state.set_sound_settings(settings);
         self.show_picture_settings(app);
+        self.show_heading(app);
     }
 
     fn reset_module(&mut self, app: &App, module: SettingModule) {
@@ -156,7 +141,6 @@ impl Session {
             SettingModule::Fade => self.restyle(app, |style| {
                 (style.fade_in, style.fade_out) = (Fade::default(), Fade::default());
             }),
-            SettingModule::Zoom => {}
             SettingModule::Sound => {
                 let items = self.affected_sounds();
                 self.project.history.change(|edit| {
@@ -290,6 +274,7 @@ impl Session {
     }
 
     fn change_setting(&mut self, app: &App, id: SettingId, setting: Setting, value: f32) {
+        self.pin_current();
         // Fades may be longer than their slider.
         let is_fade = matches!(id, SettingId::FadeIn | SettingId::FadeOut);
         let most = if is_fade { f32::MAX } else { setting.most };
@@ -385,7 +370,8 @@ impl Setting {
     }
 }
 
-fn decimal(value: f32, texts: &Texts) -> String {
+/// A number such as `1.5`, with the comma of the language.
+pub fn decimal(value: f32, texts: &Texts) -> String {
     let text = format!("{value:.1}");
     let text = text.trim_end_matches(".0");
     match texts.language() {

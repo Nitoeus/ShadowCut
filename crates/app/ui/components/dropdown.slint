@@ -10,7 +10,7 @@ component DropdownItem inherits Rectangle {
     callback clicked();
 
     height: Theme.control-height;
-    border-radius: Theme.radius - 2px;
+    border-radius: Theme.radius-small;
     background: touch.has-hover ? Theme.control-hover : root.selected ? Theme.accent-soft : transparent;
 
     accessible-role: list-item;
@@ -24,7 +24,7 @@ component DropdownItem inherits Rectangle {
         Text {
             text: root.text;
             color: Theme.text;
-            font-size: Theme.font-body;
+            font-size: Theme.font-button;
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
@@ -52,20 +52,24 @@ export component Dropdown inherits Rectangle {
     in property <string> label;
     /// Shown while nothing is chosen.
     in property <string> placeholder;
+    /// With an icon, it only takes the room of its text.
+    in property <image> icon;
     callback opened();
     callback chosen(index: int);
 
+    property <bool> is-small: root.icon.width > 0;
+    property <length> list-width: root.is-small ? max(root.width, 240px) : root.width;
     property <length> list-height: min(320px, max(1, root.options.length) * Theme.control-height + 2 * Theme.space-xs);
     /// Around the list, for its shadow.
     property <length> margin: Theme.space-m;
     property <length> room-below: AppState.window-height - root.absolute-position.y - root.height;
 
-    height: Theme.control-height;
-    width: 230px;
+    height: root.is-small ? 32px : Theme.control-height;
+    width: root.is-small ? min(200px, content.preferred-width) : 240px;
     border-radius: Theme.radius;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
-    background: touch.has-hover ? Theme.control-hover : Theme.control;
+    background: touch.has-hover ? Theme.control-hover : root.is-small ? Theme.raised : Theme.well;
     animate background { duration: Theme.quick; }
 
     accessible-role: combobox;
@@ -76,14 +80,23 @@ export component Dropdown inherits Rectangle {
     accessible-action-expand => { touch.clicked(); }
     forward-focus: focus;
 
-    HorizontalLayout {
-        padding-left: Theme.space-m;
+    content := HorizontalLayout {
+        padding-left: root.is-small ? 10px : Theme.space-m;
         padding-right: Theme.space-s;
-        spacing: Theme.space-s;
+        spacing: root.is-small ? 7px : Theme.space-s;
+        if root.is-small: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                colorize: Theme.text-muted;
+                width: 17px;
+                height: 17px;
+            }
+        }
         shown := Text {
             text: root.index >= 0 && root.index < root.options.length ? root.options[root.index] : root.placeholder;
-            color: Theme.text;
-            font-size: Theme.font-body;
+            color: root.is-small ? Theme.text-muted : Theme.text;
+            font-size: root.is-small ? 13px : Theme.font-button;
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
@@ -127,9 +140,9 @@ export component Dropdown inherits Rectangle {
 
     popup := PopupWindow {
         // Opens upwards when there is no room below.
-        x: -root.margin;
+        x: root.width - root.list-width - root.margin;
         y: (root.room-below < root.list-height + Theme.space-s ? -root.list-height - Theme.space-xs : root.height + Theme.space-xs) - root.margin;
-        width: root.width + 2 * root.margin;
+        width: root.list-width + 2 * root.margin;
         height: root.list-height + 2 * root.margin;
         close-policy: PopupClosePolicy.close-on-click-outside;
 
@@ -145,9 +158,9 @@ export component Dropdown inherits Rectangle {
             x: root.margin;
             y: root.margin - (1 - entrance.progress) * Theme.rise / 2;
             opacity: entrance.progress;
-            width: root.width;
+            width: root.list-width;
             height: root.list-height;
-            radius: Theme.radius;
+            radius: Theme.radius-group;
 
             ScrollView {
                 content-width: self.visible-width;

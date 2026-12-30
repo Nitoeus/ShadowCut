@@ -1,14 +1,15 @@
-/// Which parts of the properties are open.
-export struct OpenModules {
-    place: bool,
-    color: bool,
-    zoom: bool,
-    fade: bool,
-    sound: bool,
-}
+import { Brightness } from "theme.slint";
 
 /// What the user can change about the look of the window.
 export global LookState {
+    /// Light or dark, or whatever Windows uses.
+    in-out property <Brightness> brightness;
+    /// The place of the chosen color in the list. The first one is that of
+    /// Windows.
+    in-out property <int> accent;
+    in property <[color]> accents;
+    /// Small, medium or large cards of clips.
+    in-out property <int> card-size: 1;
     /// Cards play their clip while the mouse rests on them.
     in-out property <bool> live-previews: true;
     /// Buttons take the color of the open game.
@@ -21,7 +22,8 @@ export global LookState {
     in-out property <length> properties-width;
     /// The settings of what is chosen are next to the preview.
     in-out property <bool> shows-properties: true;
-    in-out property <OpenModules> open-modules: { place: true, color: true };
+    /// Offers the lengths of fades, although there are none yet.
+    in-out property <bool> shows-fade;
     callback changed();
 
     /// Newest, oldest, largest or smallest clips first, or by name.
@@ -34,6 +36,8 @@ export global LivePreview {
     /// Its place in the list of all clips, or -1.
     in property <int> clip: -1;
     in property <image> picture;
+    /// Which part of what it shows is already over.
+    in property <float> progress;
     callback start(clip: int);
     callback stop();
 }

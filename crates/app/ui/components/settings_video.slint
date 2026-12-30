@@ -1,0 +1,200 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { AppState, ChoiceId, QualityPreset, SettingsState, ToggleId } from "../state.slint";
+import { ChoiceLine, Group, PartTitle, SegmentLine, SettingLine, ToggleLine } from "setting_line.slint";
+import { StepSlider } from "step_slider.slint";
+
+/// A quality that is chosen with one click.
+component PresetCard inherits Rectangle {
+    in property <QualityPreset> preset;
+    in property <bool> selected;
+    callback clicked();
+
+    border-radius: Theme.radius-large;
+    border-width: root.selected || focus.has-focus ? 2px : 0px;
+    border-color: focus.has-focus ? Theme.focus : Theme.accent;
+    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.control : Theme.layer;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: radio-button;
+    accessible-label: root.preset.name;
+    accessible-description: root.preset.specs + ", " + root.preset.size + " " + Texts.get("video.per_minute");
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+
+    VerticalLayout {
+        padding: 15px;
+        padding-left: 16px;
+        padding-right: 16px;
+        alignment: start;
+        Text {
+            text: root.preset.name;
+            color: Theme.text;
+            font-family: Theme.title-font;
+            font-size: 16px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        Text {
+            text: root.preset.specs;
+            color: Theme.text-muted;
+            font-size: 13px;
+            overflow: elide;
+        }
+        Rectangle { height: 14px; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 5px;
+            amount := Text {
+                text: root.preset.size;
+                color: Theme.text;
+                font-family: Theme.title-font;
+                font-size: 21px;
+                font-weight: 600;
+            }
+            Text {
+                text: Texts.get("video.per_minute");
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                vertical-alignment: bottom;
+            }
+        }
+        Text {
+            text: root.preset.hint;
+            color: Theme.text-muted;
+            font-size: Theme.font-small;
+            overflow: elide;
+        }
+    }
+    if root.selected: Rectangle {
+        x: root.width - self.width - 13px;
+        y: 13px;
+        width: 22px;
+        height: 22px;
+        border-radius: 11px;
+        background: Theme.accent;
+        Image {
+            source: @image-url("../icons/check.svg");
+            colorize: Theme.on-accent;
+            width: 15px;
+            height: 15px;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// What the quality costs: how much room an hour needs, and how much is left.
+component RoomLine inherits HorizontalLayout {
+    padding-top: Theme.space-m;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: start;
+        Image {
+            source: @image-url("../icons/info.svg");
+            colorize: Theme.accent-text;
+            width: 18px;
+            height: 18px;
+        }
+    }
+    Text {
+        text: SettingsState.room;
+        color: Theme.text-muted;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+export component VideoSettings inherits VerticalLayout {
+    property <int> columns: root.width < 720px ? 2 : 4;
+    property <length> gap: Theme.space-m;
+    property <length> card-width: (root.width - (root.columns - 1) * root.gap) / root.columns;
+    property <length> card-height: 134px;
+    property <int> rows: ceil(SettingsState.presets.length / root.columns);
+
+    alignment: start;
+    PartTitle {
+        text: Texts.get("video.quality");
+        hint: AppState.recording ? Texts.get("settings.after_recording") : "";
+    }
+    Rectangle {
+        height: root.rows * (root.card-height + root.gap) - root.gap;
+        for preset[i] in SettingsState.presets: PresetCard {
+            x: mod(i, root.columns) * (root.card-width + root.gap);
+            y: floor(i / root.columns) * (root.card-height + root.gap);
+            width: root.card-width;
+            height: root.card-height;
+            preset: preset;
+            selected: i == SettingsState.preset;
+            clicked => { SettingsState.choose-preset(i); }
+        }
+    }
+    RoomLine { }
+
+    PartTitle {
+        text: Texts.get("video.fine_tuning");
+        hint: Texts.get("video.fine_tuning_hint");
+    }
+    Group {
+        SegmentLine {
+            title: Texts.get("video.resolution");
+            id: ChoiceId.resolution;
+            choice: SettingsState.resolution;
+        }
+        SegmentLine {
+            title: Texts.get("video.fps");
+            hint: Texts.get("video.fps_hint");
+            id: ChoiceId.fps;
+            choice: SettingsState.fps;
+        }
+        SettingLine {
+            title: Texts.get("video.bitrate");
+            hint: SettingsState.bitrate-hint;
+            control-width: 420px;
+            StepSlider {
+                label: Texts.get("video.bitrate");
+                options: SettingsState.bitrate.options;
+                index: SettingsState.bitrate.index;
+                recommended: SettingsState.recommended-bitrate;
+                chosen(index) => { SettingsState.choose(ChoiceId.bitrate, index); }
+            }
+        }
+        SegmentLine {
+            title: Texts.get("video.codec");
+            hint: Texts.get("video.codec_hint");
+            id: ChoiceId.codec;
+            choice: SettingsState.codec;
+        }
+    }
+
+    PartTitle { text: Texts.get("video.what"); }
+    Group {
+        ChoiceLine {
+            title: Texts.get("video.monitor");
+            hint: SettingsState.monitor-missing ? Texts.get("video.monitor_missing") : "";
+            id: ChoiceId.monitor;
+            choice: SettingsState.monitor;
+            opened => { SettingsState.find-monitors(); }
+        }
+        ToggleLine {
+            title: Texts.get("video.cursor");
+            id: ToggleId.cursor;
+            on: SettingsState.show-cursor;
+        }
+    }
+}

@@ -1,7 +1,6 @@
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { EditorState, SettingId, SettingView } from "../editor_state.slint";
-import { Hint } from "hint.slint";
 import { Slider } from "slider.slint";
 
 /// Shows a value and takes another one from the keyboard, which works at once.
@@ -19,12 +18,12 @@ component NumberField inherits Rectangle {
     }
     init => { input.text = root.text; }
 
-    width: 58px;
-    height: 24px;
-    border-radius: Theme.radius;
+    width: 52px;
+    height: 26px;
+    border-radius: Theme.radius-small;
     border-width: input.has-focus ? 2px : 0px;
     border-color: Theme.accent;
-    background: hover.has-hover ? Theme.field-hover : Theme.field;
+    background: hover.has-hover ? Theme.control : Theme.raised;
     clip: true;
 
     hover := TouchArea { mouse-cursor: MouseCursor.text; }
@@ -42,11 +41,11 @@ component NumberField inherits Rectangle {
             return accept;
         }
         input := TextInput {
-            x: 6px;
-            width: parent.width - 12px;
+            x: 4px;
+            width: parent.width - 8px;
             height: 100%;
             color: Theme.text;
-            font-size: 13px;
+            font-size: Theme.font-small;
             horizontal-alignment: center;
             vertical-alignment: center;
             single-line: true;
@@ -74,91 +73,90 @@ component NumberField inherits Rectangle {
     }
 }
 
-export component ResetButton inherits Rectangle {
-    in property <bool> active;
-    in property <string> label;
-    callback clicked();
-
-    width: 24px;
-    height: 24px;
-    border-radius: Theme.radius;
-    background: touch.has-hover ? Theme.field-hover : transparent;
-    opacity: root.active ? 1 : 0;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-enabled: root.active;
-    accessible-action-default => { root.clicked(); }
-
-    Image {
-        source: @image-url("../icons/undo.svg");
-        colorize: Theme.text-muted;
-        width: 15px;
-        height: 15px;
-    }
-    touch := TouchArea {
-        enabled: root.active;
-        clicked => {
-            Hint.hide();
-            root.clicked();
-        }
-        changed has-hover => {
-            Hint.hover(self.has-hover, Texts.get("setting.reset"), root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
-        }
-    }
-}
-
-/// One setting of what is chosen: its name and value, the way back, and a
-/// slider below them.
-export component SettingRow inherits VerticalLayout {
+/// The name of a setting. Below the mouse, it offers the way back to the usual
+/// value, if there is one.
+component SettingName inherits Rectangle {
     in property <SettingId> id;
-    in property <SettingView> view;
-    in property <string> label;
-    in property <color> tint: Theme.accent;
-    /// Nothing changes in the middle of the slider.
-    in property <bool> centered;
-    in property <bool> has-scale;
-    in property <brush> scale;
+    in property <string> text;
+    in property <bool> can-reset;
 
-    spacing: 3px;
+    property <bool> offers: root.can-reset && touch.has-hover;
+
+    function reset() {
+        EditorState.stop-typing();
+        EditorState.reset-setting(root.id);
+    }
+
+    accessible-role: button;
+    accessible-label: Texts.get("setting.reset") + ": " + root.text;
+    accessible-enabled: root.can-reset;
+    accessible-action-default => { root.reset(); }
+
+    touch := TouchArea {
+        enabled: root.can-reset;
+        mouse-cursor: pointer;
+        clicked => { root.reset(); }
+    }
     HorizontalLayout {
-        height: 24px;
-        spacing: Theme.space-xs;
+        spacing: 4px;
+        if root.offers: VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("../icons/undo.svg");
+                colorize: Theme.accent-text;
+                width: 14px;
+                height: 14px;
+            }
+        }
         Text {
-            text: root.label;
-            color: root.view.can-reset ? Theme.text : Theme.text-muted;
+            text: root.offers ? Texts.get("setting.reset") : root.text;
+            color: root.offers ? Theme.accent-text : root.can-reset ? Theme.text : Theme.text-muted;
             font-size: 13px;
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
         }
-        ResetButton {
-            active: root.view.can-reset;
-            label: Texts.get("setting.reset") + ": " + root.label;
-            clicked => {
+    }
+}
+
+/// One setting of what is chosen in one line: its name, a slider and its value.
+export component SettingRow inherits HorizontalLayout {
+    in property <SettingId> id;
+    in property <SettingView> view;
+    in property <string> label;
+    /// Nothing changes in the middle of the slider.
+    in property <bool> centered;
+
+    height: 33px;
+    spacing: 10px;
+    SettingName {
+        width: 74px;
+        id: root.id;
+        text: root.label;
+        can-reset: root.view.can-reset;
+    }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Slider {
+            value: root.view.at;
+            normal: root.view.usual;
+            from-normal: root.centered;
+            label: root.label;
+            changed-to(at) => {
                 EditorState.stop-typing();
-                EditorState.reset-setting(root.id);
+                EditorState.set-setting(root.id, at);
             }
+            released => { EditorState.gesture-done(); }
         }
+    }
+    VerticalLayout {
+        alignment: center;
         NumberField {
             id: root.id;
             text: root.view.text;
             label: root.label;
             typed(text) => { EditorState.type-setting(root.id, text); }
         }
-    }
-    Slider {
-        large: true;
-        value: root.view.at;
-        normal: root.view.usual;
-        from-normal: root.centered;
-        has-scale: root.has-scale;
-        scale: root.scale;
-        label: root.label;
-        tint: root.tint;
-        changed-to(at) => {
-            EditorState.stop-typing();
-            EditorState.set-setting(root.id, at);
-        }
-        released => { EditorState.gesture-done(); }
     }
 }

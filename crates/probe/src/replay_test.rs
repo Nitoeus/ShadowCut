@@ -24,6 +24,7 @@ pub fn run(test: &RecordTest, storage: ReplayStorage) -> Result<()> {
             name: "Tone".to_owned(),
             source: TrackSource::Apps(AppFilter::Named(vec!["shadowcut-probe".to_owned()])),
         }],
+        left_out: Vec::new(),
         mix_name: "All sounds".to_owned(),
         show_cursor: true,
         replay: Some(ReplaySettings {

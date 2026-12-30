@@ -12,6 +12,8 @@ pub enum Request {
     StartRecording,
     StopRecording,
     SaveReplay,
+    /// Marks this moment of the running recording.
+    Mark,
     Displays,
     /// The microphones that are connected now.
     Microphones,
@@ -41,6 +43,14 @@ pub enum Response {
 pub struct Status {
     /// Length of the running recording.
     pub recording_seconds: Option<u64>,
+    /// Its file, and how large that is by now.
+    #[serde(default)]
+    pub recording_file: Option<PathBuf>,
+    #[serde(default)]
+    pub recording_bytes: u64,
+    /// How many moments of it were marked.
+    #[serde(default)]
+    pub marks: usize,
     pub replay_running: bool,
     pub microphone_open: bool,
     /// The newest message for the user.

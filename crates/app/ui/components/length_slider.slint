@@ -8,7 +8,6 @@ export component LengthSlider inherits HorizontalLayout {
     in property <string> label;
     in property <string> minutes-unit;
     in property <string> seconds-unit;
-    in property <bool> compact;
     /// Only when the mouse lets go, because every change starts the replay anew.
     callback chosen(seconds: int);
 
@@ -36,21 +35,11 @@ export component LengthSlider inherits HorizontalLayout {
             : floor(length / 60) + " " + root.minutes-unit + " " + mod(length, 60) + " " + root.seconds-unit;
     }
 
-    spacing: Theme.space-m;
-    Text {
-        width: 84px;
-        text: root.describe(root.shown);
-        color: Theme.text;
-        font-size: Theme.font-body;
-        font-weight: 600;
-        horizontal-alignment: right;
-        vertical-alignment: center;
-    }
+    spacing: 14px;
     VerticalLayout {
         alignment: center;
+        horizontal-stretch: 1;
         Slider {
-            width: root.compact ? 140px : 220px;
-            large: true;
             label: root.label + ": " + root.describe(root.shown);
             value: root.stop-of(root.shown) / root.last-stop;
             step: 1 / root.last-stop;
@@ -64,5 +53,15 @@ export component LengthSlider inherits HorizontalLayout {
                 }
             }
         }
+    }
+    Text {
+        width: 84px;
+        height: 34px;
+        text: root.describe(root.shown);
+        color: Theme.text;
+        font-size: Theme.font-body;
+        font-weight: 600;
+        horizontal-alignment: right;
+        vertical-alignment: center;
     }
 }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::settings::AudioConfig;
+use crate::settings::{AudioConfig, MicrophoneMode};
 
 /// One audio track of a recording.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,9 +17,9 @@ pub enum TrackId {
 impl AudioConfig {
     /// All tracks in the order of the user, also those that are turned off.
     pub fn tracks(&self) -> Vec<TrackId> {
-        let mut usual = vec![TrackId::Game];
+        let mut usual = vec![TrackId::Game, TrackId::Microphone];
         usual.extend(self.apps.iter().cloned().map(TrackId::App));
-        usual.extend([TrackId::Others, TrackId::Microphone]);
+        usual.push(TrackId::Others);
 
         let mut tracks: Vec<TrackId> = Vec::new();
         for track in &self.order {
@@ -51,6 +51,63 @@ impl AudioConfig {
             self.order = tracks;
         }
     }
+
+    /// Whether recordings get this track.
+    pub fn is_on(&self, track: &TrackId) -> bool {
+        match track {
+            TrackId::Others => self.others,
+            TrackId::Microphone => self.microphone_mode() != MicrophoneMode::Off,
+            TrackId::Game | TrackId::App(_) => !self.switched_off.contains(track),
+        }
+    }
+
+    /// Records a track, or leaves it out. Its place and how the microphone opens
+    /// stay for the next time.
+    pub fn switch(&mut self, track: &TrackId, on: bool) {
+        if self.is_on(track) == on {
+            return;
+        }
+        if *track == TrackId::Others {
+            self.others = on;
+        } else if on {
+            self.switched_off.retain(|off| off != track);
+            if *track == TrackId::Microphone && self.microphone == MicrophoneMode::Off {
+                self.microphone = MicrophoneMode::PushToTalk;
+            }
+        } else {
+            self.switched_off.push(track.clone());
+        }
+    }
+
+    /// When the microphone is really heard.
+    pub fn microphone_mode(&self) -> MicrophoneMode {
+        if self.switched_off.contains(&TrackId::Microphone) {
+            MicrophoneMode::Off
+        } else {
+            self.microphone
+        }
+    }
+
+    /// Chooses when the microphone is heard, which also switches its track.
+    pub fn set_microphone(&mut self, mode: MicrophoneMode) {
+        if mode == MicrophoneMode::Off {
+            self.switch(&TrackId::Microphone, false);
+        } else if mode != self.microphone_mode() {
+            self.microphone = mode;
+            self.switch(&TrackId::Microphone, true);
+        }
+    }
+
+    /// An app that is removed and added again is not switched off any more.
+    pub(crate) fn forget_old_switches(&mut self) {
+        let tracks = self.tracks();
+        let mut known = Vec::new();
+        self.switched_off.retain(|track| {
+            let is_new = tracks.contains(track) && !known.contains(track);
+            known.push(track.clone());
+            is_new
+        });
+    }
 }
 
 #[cfg(test)]
@@ -68,9 +125,9 @@ mod tests {
             audio.tracks(),
             [
                 TrackId::Game,
+                TrackId::Microphone,
                 app("Discord"),
-                TrackId::Others,
-                TrackId::Microphone
+                TrackId::Others
             ]
         );
     }
@@ -78,7 +135,7 @@ mod tests {
     #[test]
     fn keeps_the_chosen_order_when_apps_change() {
         let mut audio = AudioConfig::default();
-        audio.move_track(3, 0);
+        audio.move_track(1, 0);
         audio.apps.push("Spotify".to_owned());
         assert_eq!(
             audio.tracks(),
@@ -97,6 +154,55 @@ mod tests {
         );
         audio.move_track(0, 9);
         assert_eq!(audio.tracks()[0], TrackId::Microphone);
+    }
+
+    #[test]
+    fn every_track_can_be_switched_off_and_on() {
+        let start = AudioConfig::default();
+        let mut audio = start.clone();
+        for track in start.tracks() {
+            assert!(audio.is_on(&track));
+            audio.switch(&track, false);
+            audio.switch(&track, false);
+            assert!(!audio.is_on(&track), "{track:?}");
+        }
+        assert_eq!(audio.tracks(), start.tracks());
+        assert_eq!(audio.microphone_mode(), MicrophoneMode::Off);
+        for track in start.tracks() {
+            audio.switch(&track, true);
+            assert!(audio.is_on(&track), "{track:?}");
+        }
+        assert_eq!(audio, start);
+    }
+
+    #[test]
+    fn the_microphone_remembers_how_it_opens() {
+        let mut audio = AudioConfig::default();
+        audio.set_microphone(MicrophoneMode::Toggle);
+        audio.set_microphone(MicrophoneMode::Off);
+        assert!(!audio.is_on(&TrackId::Microphone));
+        audio.switch(&TrackId::Microphone, true);
+        assert_eq!(audio.microphone_mode(), MicrophoneMode::Toggle);
+        // Older versions only knew that it is off.
+        audio.microphone = MicrophoneMode::Off;
+        let old = audio.clone();
+        audio.set_microphone(MicrophoneMode::Off);
+        assert_eq!(audio, old);
+        audio.switch(&TrackId::Microphone, true);
+        assert_eq!(audio.microphone_mode(), MicrophoneMode::PushToTalk);
+        audio.switch(&TrackId::Microphone, false);
+        audio.set_microphone(MicrophoneMode::AlwaysOn);
+        assert_eq!(audio.microphone_mode(), MicrophoneMode::AlwaysOn);
+    }
+
+    #[test]
+    fn an_app_that_comes_back_is_on() {
+        let mut audio = AudioConfig::default();
+        audio.switch(&app("Discord"), false);
+        audio.apps.clear();
+        audio.forget_old_switches();
+        audio.apps.push("Discord".to_owned());
+        assert!(audio.is_on(&app("Discord")));
     }
 
     #[test]

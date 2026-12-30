@@ -1,0 +1,25 @@
+import { EditorState } from "../editor_state.slint";
+
+/// Where the rows of the timeline are: times, the picture, and the sounds.
+export global Rows {
+    out property <length> ruler: 24px;
+    out property <length> video: EditorState.picture-height;
+    out property <length> sound: EditorState.waveform-height + 6px;
+    out property <length> gap: 5px;
+    out property <length> first-sound: root.ruler + root.video + root.gap;
+    out property <length> distance: root.sound + root.gap;
+
+    public pure function y(sound: int) -> length {
+        return root.first-sound + sound * root.distance;
+    }
+
+    /// The number of the row at a height. The one of the picture is 0.
+    public pure function at(y: length) -> int {
+        return y < root.first-sound ? 0 : floor((y - root.first-sound) / root.distance) + 1;
+    }
+
+    /// Where that row starts.
+    public pure function top(row: int) -> length {
+        return row <= 0 ? root.ruler : root.y(row - 1);
+    }
+}

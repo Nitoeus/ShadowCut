@@ -32,9 +32,11 @@ impl Selection {
 
     /// Lets go of what is no longer visible, so nothing happens to it unseen.
     pub fn keep_only(&self, shown: &[&ClipFile]) {
-        self.paths
-            .borrow_mut()
-            .retain(|path| shown.iter().any(|file| file.path == *path));
+        let mut paths = self.paths.borrow_mut();
+        if !paths.is_empty() {
+            let shown: HashSet<_> = shown.iter().map(|file| &file.path).collect();
+            paths.retain(|path| shown.contains(path));
+        }
     }
 }
 

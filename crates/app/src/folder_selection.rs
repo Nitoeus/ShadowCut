@@ -14,7 +14,6 @@ use crate::clip_selection;
 use crate::clip_texts::{counted, game_title, summary};
 use crate::clips_page;
 use crate::editor;
-use crate::shell;
 use crate::ui::{ClipMenuState, ClipsState, GameView};
 
 /// The keys of the marked folders.
@@ -200,14 +199,16 @@ fn delete(app: &App) {
     select_none(app);
     editor::change_files(app, clips.clone(), move || {
         let (moves, mut result) = clip_bin::recycle_all(&clips);
-        let mut kept = Vec::new();
-        for folder in folders.iter().filter(|folder| folder.is_dir()) {
-            if !clip_files::is_empty(folder) {
+        let (mut kept, mut empty) = (Vec::new(), Vec::new());
+        for folder in folders.into_iter().filter(|folder| folder.is_dir()) {
+            if !clip_files::is_empty(&folder) {
                 kept.push(folder.file_name().unwrap_or_default().to_owned());
-                continue;
+            } else if std::fs::remove_dir(&folder).is_err() {
+                // Only hidden files are worth a place in the recycle bin.
+                empty.push(folder);
             }
-            result = result.and(shell::recycle(folder).map(drop));
         }
+        result = result.and(clip_bin::recycle_all(&empty).1);
         in_window(move |app| {
             clip_bin::deleted(app, moves);
             // A clip that could not go already has its own message.

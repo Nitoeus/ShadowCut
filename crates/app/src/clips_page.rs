@@ -1,3 +1,8 @@
+mod addable;
+mod kinds;
+mod views;
+pub mod wanted;
+
 use std::cell::{Cell, Ref, RefCell};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -6,38 +11,40 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use shadowcut_i18n::Texts;
-use shadowcut_platform::{ComGuard, steam_games};
-use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
+use shadowcut_platform::{ComGuard, free_space, steam_games};
+use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
 
 use crate::accent;
-use crate::app::{App, clock, in_window, with_app};
+use crate::app::{App, in_window, with_app};
 use crate::app_icons;
 use crate::clip_drag::{self, Dragging};
-use crate::clip_files::{self, ClipFile, ClipKind, Found};
+use crate::clip_files::{self, ClipFile, Found};
 use crate::clip_grid::ClipGrid;
 use crate::clip_library::{self, Filter, Game, SortOrder};
 use crate::clip_moves::Move;
-use crate::clip_pictures::{ClipPictures, Wanted};
+use crate::clip_pictures::ClipPictures;
 use crate::clip_selection::{self, Selection};
 use crate::clip_texts::{
-    self, card_title, clip_title, counted, day_name, game_name, game_title, summary,
+    self, clip_title, counted, day_name, details_of_day, game_name, game_title, summary,
 };
 use crate::covers;
-use crate::drafts::{self, DraftStore};
+use crate::drafts::DraftStore;
 use crate::editor;
 use crate::favourites::Favourites;
 use crate::folder_selection::{self, FolderSelection};
 use crate::live_preview;
 use crate::online_covers::{self, Asked};
 use crate::pinned_folders;
+use crate::settings_page;
 use crate::shell::{self, Day};
-use crate::ui::{AddClipState, AppState, Clip, ClipsState, FileRow, GameView, Page};
+use crate::ui::{AddClipState, AppState, Clip, ClipsState, GameView, Page};
 use crate::viewer;
+use addable::Addable;
+pub use addable::show as show_addable;
+use wanted::Visible;
 
-/// Previews of older clips would only cost memory.
-const MOST_PREVIEWS: usize = 100;
 /// How many clips the record page shows below the newest one.
-const RECENT_CLIPS: usize = 3;
+const RECENT_CLIPS: usize = 4;
 
 /// The clips that are listed in the window.
 #[derive(Default)]
@@ -49,11 +56,11 @@ pub struct ClipsPage {
     pub order: Cell<SortOrder>,
     pictures: ClipPictures,
     grid: ClipGrid,
+    visible: Visible,
     latest_views: Rc<VecModel<Clip>>,
     recent_views: Rc<VecModel<Clip>>,
     game_views: Rc<VecModel<GameView>>,
-    /// The clips that can be added in the editor.
-    addable_views: Rc<VecModel<Clip>>,
+    addable: Addable,
     /// The keys of clips with a draft.
     drafts: RefCell<HashSet<String>>,
     pub favourites: Favourites,
@@ -67,6 +74,8 @@ pub struct ClipsPage {
     pub new_folder: RefCell<Option<String>>,
     /// The places of the clips on the page, in its order.
     listed: RefCell<Vec<usize>>,
+    /// What is left on the drive of the clips, if that is known.
+    pub free_space: Cell<Option<u64>>,
     /// Counts the searches, so results of an older one are dropped.
     search: Arc<AtomicU64>,
 }
@@ -77,11 +86,14 @@ pub fn connect(app: &App) {
     state.set_latest(ModelRc::from(Rc::clone(&app.clips.latest_views)));
     state.set_recent(ModelRc::from(Rc::clone(&app.clips.recent_views)));
     state.set_games(ModelRc::from(Rc::clone(&app.clips.game_views)));
-    let addable = ModelRc::from(Rc::clone(&app.clips.addable_views));
-    app.ui.global::<AddClipState>().set_clips(addable);
+    addable::connect(app);
     state.on_changed(|| with_app(show));
     state.on_fit(|columns| with_app(|app| app.clips.grid.fit(columns as usize)));
-    state.on_open_game(|key| with_app(|app| open_game(app, &key)));
+    state.on_scrolled(|first, lines| {
+        with_app(|app| app.clips.visible.changed(first, lines, wanted::load));
+    });
+    state.on_open_game(|key| with_app(|app| open(app, &key, false)));
+    state.on_open_favourites(|| with_app(|app| open(app, "", true)));
     state.on_choose_cover(|key| choose_cover(key.into()));
     state.on_refresh(|| with_app(refresh));
     state.on_edit(|id| with_app(|app| edit(app, id)));
@@ -100,15 +112,32 @@ pub fn refresh(app: &App) {
     let folder = app.settings.borrow().output_folder.clone();
     let latest = Arc::clone(&app.clips.search);
     let search = latest.fetch_add(1, Ordering::Relaxed) + 1;
+    let state = app.ui.global::<ClipsState>();
+    if !state.get_unreadable().is_empty() {
+        // Trying again may take a while, such as with a network drive.
+        state.set_unreadable("".into());
+        state.set_is_loading(true);
+    }
     std::thread::spawn(move || {
-        let found = clip_files::find(&folder);
+        let is_latest = || latest.load(Ordering::Relaxed) == search;
+        let (found, unreadable) = match clip_files::find(&folder, is_latest) {
+            Ok(Some(found)) => (found, String::new()),
+            Ok(None) => return,
+            Err(error) => (Found::default(), format!("{}\n{error}", folder.display())),
+        };
         let mut games = clip_library::games(&found, &steam_games(), &pinned_folders::load());
         app_icons::find(&mut games);
         let drafts = DraftStore::for_user().keys();
+        let free = free_space(&folder);
         in_window(move |app| {
+            app.clips.free_space.set(free);
+            settings_page::show_room(app);
             if app.clips.search.load(Ordering::Relaxed) != search || clip_drag::holds_list(app) {
                 return;
             }
+            let state = app.ui.global::<ClipsState>();
+            state.set_is_loading(false);
+            state.set_unreadable(unreadable.into());
             let Found {
                 clips, originals, ..
             } = found;
@@ -122,7 +151,7 @@ pub fn refresh(app: &App) {
             editor::open_waiting(app);
             viewer::open_waiting(app);
             if app.ui.global::<AddClipState>().get_visible() {
-                show_addable(app);
+                addable::show(app);
             }
         });
     });
@@ -145,18 +174,28 @@ pub fn show(app: &App) {
         state.set_game("".into());
     }
 
+    let only_favourites = state.get_only_favourites();
+    let title = match open {
+        Some(game) => game_title(&game.title, &texts),
+        None if only_favourites => texts.get("clips.favourites"),
+        None => texts.get("clips.all"),
+    };
+    state.set_title(title.into());
+
     let filter = Filter {
         game: open.map(|game| game.key.clone()),
-        kind: kind_filter(state.get_kind()),
         search: state.get_search().to_string(),
     };
     let mut clips = clip_library::select(&files, &filter, |file| {
-        game_title(game_name(file, &games), &texts)
+        clip_texts::searched(file, &games, &texts)
     });
-    if shows_favourites(app) {
+    if only_favourites {
         clips.retain(|&index| page.favourites.contains(&files[index].path));
     }
-    page.sort(&mut clips, false, &texts);
+    let counts = VecModel::from(kinds::count(&files, &clips));
+    state.set_kind_counts(ModelRc::from(Rc::new(counts)));
+    kinds::keep(&files, &mut clips, state.get_kind());
+    page.sort(&mut clips, &texts);
     // The editor lists its folders without the filters of this page.
     let shown: Vec<&ClipFile> = if app.ui.global::<AppState>().get_page() == Page::Editor {
         files.iter().collect()
@@ -169,9 +208,13 @@ pub fn show(app: &App) {
 
     state.set_has_clips(!files.is_empty());
     state.set_is_folder_empty(open.is_some_and(|game| game.clips.is_empty()));
-    let size = files.iter().map(|file| file.size).sum();
-    state.set_summary(summary(files.len(), size, &texts).into());
-
+    // Without the list, nobody knows how many there are.
+    let is_known = !state.get_is_loading() && state.get_unreadable().is_empty();
+    let size = is_known.then(|| files.iter().map(|file| file.size).sum());
+    let summary_of_all = size.map(|size| summary(files.len(), size, &texts));
+    state.set_summary(summary_of_all.unwrap_or_default().into());
+    show_space(app, size, &texts);
+    show_favourite_count(app);
     show_originals(app, &texts);
 
     // Otherwise the days would be mixed.
@@ -183,35 +226,42 @@ pub fn show(app: &App) {
             .filter(|day| has_days && last_day.replace(*day) != Some(*day))
             .map(|day| day_name(day, file, &texts))
             .unwrap_or_default();
+        let view = page.view(index, file, &texts);
         Clip {
-            title: card_title(file, &games, &texts).into(),
-            details: clip_texts::card_details(file, has_days, &texts).into(),
+            title: clip_title(file, &games, &texts).into(),
+            details: if has_days {
+                details_of_day(file, &texts).into()
+            } else {
+                view.details.clone()
+            },
             heading: heading.into(),
             selected: page.selection.contains(file),
-            ..page.view(index, file, &texts)
+            ..view
         }
     });
     page.grid.show(views.collect());
-    let recent = 0..files.len().min(1 + RECENT_CLIPS);
-    let mut views: Vec<Clip> = recent
-        .clone()
-        .map(|index| Clip {
-            title: clip_title(&files[index], &games, false, &texts).into(),
-            ..page.view(index, &files[index], &texts)
-        })
-        .collect();
+    let recent = files.iter().take(1 + RECENT_CLIPS).enumerate();
+    let views = recent.map(|(index, file)| {
+        let view = page.view(index, file, &texts);
+        Clip {
+            title: clip_title(file, &games, &texts).into(),
+            // The small cards after the newest clip have no room for the size.
+            details: if index == 0 {
+                view.details.clone()
+            } else {
+                clip_texts::origin(file, &texts).into()
+            },
+            ..view
+        }
+    });
+    let mut views: Vec<Clip> = views.collect();
     page.recent_views
         .set_vec(views.split_off(views.len().min(1)));
     page.latest_views.set_vec(views);
-    let views = games.iter().map(|game| GameView {
-        key: game.key.as_str().into(),
-        title: game_title(&game.title, &texts).into(),
-        details: summary(game.clips.len(), game.size, &texts).into(),
-        cover: page.game_picture(game, &files),
-        icon: page.game_icon(game),
-        pinned: game.is_pinned,
-        selected: page.folder_selection.contains(&game.key),
-    });
+    show_large_picture(app);
+    let views = games
+        .iter()
+        .map(|game| page.game_view(game, &files, &texts));
     page.game_views.set_vec(views.collect::<Vec<_>>());
     if let Some(key) = page.new_folder.take()
         && let Some(place) = games.iter().position(|game| game.key == key)
@@ -220,15 +270,8 @@ pub fn show(app: &App) {
         state.set_revealed(place as i32 + 1);
     }
 
-    // Pictures of what is visible come first.
-    let clip = |index: usize| Wanted::Clip(files[index].clone());
-    let mut wanted: Vec<Wanted> = recent.map(clip).collect();
-    wanted.extend(wanted_of_games(&games, &files));
-    let first = clips.iter().take(MOST_PREVIEWS);
-    wanted.extend(first.map(|&index| clip(index)));
-    page.pictures.load(wanted);
-
     drop((files, games));
+    wanted::load(app);
     clip_selection::show(app);
     folder_selection::show(app);
     // Whatever had the keys was replaced with the lists.
@@ -264,47 +307,41 @@ fn show_originals(app: &App, texts: &Texts) {
     state.set_originals_text(format!("{count_text} · {}", texts.size(size)).into());
 }
 
-fn shows_favourites(app: &App) -> bool {
+/// How much of the drive the clips need, as far as that is known.
+fn show_space(app: &App, used: Option<u64>, texts: &Texts) {
+    let free = app.clips.free_space.get();
     let state = app.ui.global::<ClipsState>();
-    state.get_kind() == state.get_favourites()
-}
-
-/// What the folders show: their icons, and their covers or newest clips.
-fn wanted_of_games(games: &[Game], files: &[ClipFile]) -> Vec<Wanted> {
-    let pictures = games.iter().filter_map(|game| {
-        let cover = game.cover.clone().map(Wanted::Cover);
-        cover.or_else(|| Some(Wanted::Clip(files[*game.clips.first()?].clone())))
-    });
-    let icons = games.iter().filter_map(|game| game.icon.clone());
-    pictures.chain(icons.map(Wanted::Icon)).collect()
-}
-
-/// Lists the clips that the editor can add, those of the open game first.
-pub fn show_addable(app: &App) {
-    let state = app.ui.global::<AddClipState>();
-    let page = &app.clips;
-    let (files, games) = (page.files.borrow(), page.games.borrow());
-    let texts = app.texts();
-    let filter = Filter {
-        search: state.get_search().to_string(),
-        ..Filter::default()
+    let text = |key, size: Option<u64>| {
+        let text = size.map(|size| texts.with(key, "size", &texts.size(size)));
+        SharedString::from(text.unwrap_or_default())
     };
-    let game = clip_library::game_key(&state.get_game());
-    let mut clips = clip_library::select(&files, &filter, |file| {
-        game_title(game_name(file, &games), &texts)
-    });
-    clips.sort_by_key(|&index| clip_library::game_key(&files[index].game) != game);
-    let views = clips.iter().map(|&index| Clip {
-        title: clip_title(&files[index], &games, false, &texts).into(),
-        ..page.view(index, &files[index], &texts)
-    });
-    page.addable_views.set_vec(views.collect::<Vec<_>>());
-    let wanted = clips.iter().take(MOST_PREVIEWS);
-    page.pictures.load(
-        wanted
-            .map(|&index| Wanted::Clip(files[index].clone()))
-            .collect(),
-    );
+    state.set_used_space(text("clips.used_space", used));
+    state.set_free_space(text("clips.free_space", free));
+    let share = used
+        .zip(free)
+        .map(|(used, free)| used as f32 / (used + free).max(1) as f32);
+    state.set_used_share(share.unwrap_or_default());
+}
+
+fn show_favourite_count(app: &App) {
+    let files = app.clips.files();
+    let favourites = files.iter().map(|file| &file.path);
+    let count = favourites.filter(|path| app.clips.favourites.contains(path));
+    let count = match count.count() {
+        0 => app.texts().get("clips.no_clips"),
+        count => counted("clips.count_one", "clips.count", count, &app.texts()),
+    };
+    let state = app.ui.global::<ClipsState>();
+    state.set_favourites_summary(count.into());
+}
+
+/// The newest clip has a large picture on the record page.
+pub fn show_large_picture(app: &App) {
+    let files = app.clips.files();
+    let newest = files.first();
+    let picture = newest.and_then(|file| app.clips.pictures.large(file));
+    let state = app.ui.global::<ClipsState>();
+    state.set_hero_picture(picture.unwrap_or_default());
 }
 
 /// The file of a clip in one of the lists.
@@ -347,10 +384,11 @@ pub fn toggle_favourites(app: &App, paths: &[PathBuf]) {
         report(&error);
         return;
     }
-    if shows_favourites(app) {
+    if app.ui.global::<ClipsState>().get_only_favourites() {
         show(app);
         return;
     }
+    show_favourite_count(app);
     for path in paths {
         if let Some(place) = place_of(app, path) {
             let is_favourite = app.clips.favourites.contains(path);
@@ -374,7 +412,7 @@ pub fn has_draft(app: &App, file: &ClipFile) -> bool {
 
 /// What the user calls a clip, or else its game.
 pub fn title_of(app: &App, file: &ClipFile) -> String {
-    clip_title(file, &app.clips.games.borrow(), false, &app.texts())
+    clip_title(file, &app.clips.games.borrow(), &app.texts())
 }
 
 /// The same for a file that may not be in the list.
@@ -468,11 +506,14 @@ pub fn picture_of_game(app: &App, key: &str) -> Option<(PathBuf, Image)> {
     .flatten()
 }
 
-fn open_game(app: &App, key: &str) {
+/// Opens a game, all clips, or the favourites.
+fn open(app: &App, key: &str, only_favourites: bool) {
     let state = app.ui.global::<ClipsState>();
     state.set_game(key.into());
+    state.set_only_favourites(only_favourites);
     state.set_search("".into());
     state.set_kind(0);
+    app.clips.visible.start_over();
     show(app);
 }
 
@@ -544,19 +585,6 @@ pub fn report(error: &anyhow::Error) {
 }
 
 impl ClipsPage {
-    /// Changes what all lists show of a clip.
-    fn update(&self, index: usize, change: impl Fn(&mut Clip)) {
-        let id = index as i32;
-        self.grid.update(id, &change);
-        for views in [&self.latest_views, &self.recent_views, &self.addable_views] {
-            let row = views.iter().position(|clip| clip.id == id);
-            if let Some((row, mut clip)) = row.and_then(|row| Some((row, views.row_data(row)?))) {
-                change(&mut clip);
-                views.set_row_data(row, clip);
-            }
-        }
-    }
-
     pub fn pictures(&self) -> &ClipPictures {
         &self.pictures
     }
@@ -569,126 +597,21 @@ impl ClipsPage {
         self.games.borrow()
     }
 
-    /// What the list next to the editor shows of a folder.
-    pub fn folder_row(&self, game: &Game, texts: &Texts) -> FileRow {
-        let picture = self.game_icon(game);
-        FileRow {
-            key: game.key.as_str().into(),
-            is_folder: true,
-            id: -1,
-            title: game_title(&game.title, texts).into(),
-            details: summary(game.clips.len(), game.size, texts).into(),
-            picture: if picture.size().width > 0 {
-                picture
-            } else {
-                self.game_picture(game, &self.files())
-            },
-            ..FileRow::default()
-        }
-    }
-
-    /// The same for a clip. It is below its folder, which already has the name
-    /// of the game.
-    pub fn clip_row(&self, index: usize, games: &[Game], texts: &Texts) -> FileRow {
-        let file = &self.files()[index];
-        // What does not fit is cut off at the end.
-        let parts = [
-            texts.size(file.size),
-            self.length(file),
-            clip_texts::when(file, texts),
-        ];
-        let parts = parts.into_iter().filter(|part| !part.is_empty());
-        FileRow {
-            key: clip_library::game_key(&file.game).into(),
-            id: index as i32,
-            title: clip_title(file, games, true, texts).into(),
-            kind: clip_texts::sign(file.kind),
-            details: parts.collect::<Vec<_>>().join(" · ").into(),
-            picture: self.pictures.preview(&file.path),
-            has_draft: self.has_draft(file),
-            ..FileRow::default()
-        }
-    }
-
-    /// Loads what the list next to the editor shows, with the clips of the open
-    /// folder.
-    pub fn load_folder(&self, clips: &[usize]) {
-        let (files, games) = (self.files(), self.games());
-        let mut wanted = wanted_of_games(&games, &files);
-        let first = clips.iter().take(MOST_PREVIEWS);
-        wanted.extend(first.map(|&index| Wanted::Clip(files[index].clone())));
-        self.pictures.load(wanted);
-    }
-
     /// Brings clips into the order that the user wants.
-    fn sort(&self, clips: &mut [usize], in_game: bool, texts: &Texts) {
+    fn sort(&self, clips: &mut [usize], texts: &Texts) {
         let games = self.games();
-        let title = |file: &ClipFile| clip_title(file, &games, in_game, texts);
+        let title = |file: &ClipFile| clip_title(file, &games, texts);
         self.order.get().sort(&self.files(), clips, title);
     }
 
     /// The clips of a folder in that order.
     pub fn sorted(&self, game: &Game, texts: &Texts) -> Vec<usize> {
         let mut clips = game.clips.clone();
-        self.sort(&mut clips, true, texts);
+        self.sort(&mut clips, texts);
         clips
     }
 
     pub fn grid(&self) -> &ClipGrid {
         &self.grid
-    }
-
-    /// What every list shows of a clip. They have their own titles.
-    fn view(&self, index: usize, file: &ClipFile, texts: &Texts) -> Clip {
-        Clip {
-            id: index as i32,
-            details: clip_texts::details(file, texts).into(),
-            length: self.length(file).into(),
-            kind: clip_texts::sign(file.kind),
-            was_cut: self.originals.borrow().contains(&file.path),
-            has_draft: self.has_draft(file),
-            favourite: self.favourites.contains(&file.path),
-            preview: self.pictures.preview(&file.path),
-            ..Clip::default()
-        }
-    }
-
-    /// The chosen or original cover, or else the newest clip.
-    fn game_picture(&self, game: &Game, files: &[ClipFile]) -> Image {
-        let cover = game.cover.as_ref();
-        cover
-            .and_then(|cover| self.pictures.cover(cover))
-            .or_else(|| {
-                let newest = *game.clips.first()?;
-                Some(self.pictures.preview(&files[newest].path))
-            })
-            .unwrap_or_default()
-    }
-
-    fn game_icon(&self, game: &Game) -> Image {
-        let icon = game.icon.as_ref();
-        icon.and_then(|icon| self.pictures.icon(icon))
-            .unwrap_or_default()
-    }
-
-    fn has_draft(&self, file: &ClipFile) -> bool {
-        self.drafts.borrow().contains(&drafts::key(&file.path))
-    }
-
-    /// Such as `0:30`, or nothing until it is known.
-    fn length(&self, file: &ClipFile) -> String {
-        let length = self.pictures.duration(&file.path);
-        length.map_or_else(String::new, |length| {
-            clock(length.as_secs_f64().round() as u64)
-        })
-    }
-}
-
-fn kind_filter(index: i32) -> Option<ClipKind> {
-    match index {
-        1 => Some(ClipKind::Replay),
-        2 => Some(ClipKind::Recording),
-        3 => Some(ClipKind::Edited),
-        _ => None,
     }
 }

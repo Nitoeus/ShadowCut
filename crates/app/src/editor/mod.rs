@@ -1,6 +1,8 @@
 //! The page that cuts one clip.
 
 mod add_clip;
+mod color_previews;
+mod current_piece;
 mod export_panel;
 mod file_marks;
 mod files;
@@ -27,15 +29,15 @@ use std::time::Duration;
 
 use shadowcut_editor::{ClipEdit, Footage, SavedEdit};
 use shadowcut_platform::release_unused_memory;
-use slint::{CloseRequestResponse, ComponentHandle, Timer, TimerMode};
+use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::app::{App, in_window, with_app};
 use crate::clip_bin;
 use crate::clip_selection;
+use crate::clip_texts;
 use crate::clips_page;
 use crate::drafts::DraftStore;
-use crate::export_queue;
-use crate::ui::{AppState, EditorState, ExportQueue, Page};
+use crate::ui::{AppState, EditorState, Page};
 use crate::viewer;
 pub use add_clip::add_chosen;
 pub use file_marks::show as show_marks;
@@ -169,22 +171,13 @@ pub fn connect(app: &App) {
     files::connect(app);
     file_marks::connect(app);
     peek::connect(app);
-    app.ui.window().on_close_requested(|| {
-        let mut response = CloseRequestResponse::HideWindow;
-        with_session(|app, session| session.keep_draft(app));
-        with_app(|app| {
-            if export_queue::is_busy(app) {
-                app.ui.global::<ExportQueue>().set_asks_to_close(true);
-                response = CloseRequestResponse::KeepWindowShown;
-            } else if viewer::is_cutting(app) {
-                // It would end with the window, and leave half a file.
-                app.toasts
-                    .info(app, "viewer.still_cutting", "viewer.still_cutting_hint");
-                response = CloseRequestResponse::KeepWindowShown;
-            }
-        });
-        response
-    });
+}
+
+/// Stores what was changed in the open clip, before the window closes.
+pub fn keep_draft(app: &App) {
+    if let Some(session) = app.editor.session.borrow_mut().as_mut() {
+        session.keep_draft(app);
+    }
 }
 
 /// Opens a clip or its draft once the description was read.
@@ -238,6 +231,9 @@ fn show(app: &App, path: PathBuf, title: String, project: Project, is_return: bo
     state.set_has_clip(true);
     go_to(app, Page::Editor);
     state.set_title(title.into());
+    let file = clips_page::file_of(app, &path);
+    let details = file.map(|file| clip_texts::origin(&file, &app.texts()));
+    state.set_details(details.unwrap_or_default().into());
     match project.draft {
         DraftState::None => {}
         DraftState::Stored if is_return => {}
@@ -363,6 +359,7 @@ fn put_down(app: &App) {
 
 fn close(app: &App) {
     put_down(app);
+    viewer::set_full_screen(app, false);
     let state = app.ui.global::<EditorState>();
     state.set_has_clip(false);
     state.set_picture(slint::Image::default());

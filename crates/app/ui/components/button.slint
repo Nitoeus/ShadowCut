@@ -1,7 +1,7 @@
 import { Theme } from "../theme.slint";
 import { Hint } from "hint.slint";
 
-export enum ButtonKind { normal, primary, danger, quiet, veil }
+export enum ButtonKind { normal, soft, primary, danger, quiet, veil, glass }
 
 export component AppButton inherits Rectangle {
     in property <string> text;
@@ -12,21 +12,27 @@ export component AppButton inherits Rectangle {
     in property <string> label: root.text;
     /// Appears below the mouse. Explains buttons that only have an icon.
     in property <string> hint: root.text == "" ? root.label : "";
-    /// For the most important button of a card.
+    /// For the most important buttons of a page.
     in property <bool> large;
+    /// Follows the text, such as the size of the new file.
+    in property <string> remark;
     /// The hotkey that does the same, shown behind the text.
     in property <string> hotkey;
     /// Only for icons whose color has a meaning.
     in property <color> icon-color: root.foreground;
     out property <bool> has-focus: focus.has-focus;
+    out property <bool> has-hover: touch.has-hover;
     callback clicked();
 
-    property <bool> filled: root.kind == ButtonKind.primary || root.kind == ButtonKind.danger;
+    /// Quiet icons only stand out below the mouse.
+    property <bool> is-faint: root.text == "" && root.kind == ButtonKind.quiet && !touch.has-hover;
     property <color> foreground: root.kind == ButtonKind.primary ? Theme.on-accent
         : root.kind == ButtonKind.danger ? Theme.on-danger
-        : Theme.text;
+        : root.kind == ButtonKind.glass ? Theme.on-glass
+        : root.is-faint ? Theme.text-muted : Theme.text;
 
-    height: root.large ? 48px : Theme.control-height;
+    height: root.large ? 42px : Theme.control-height;
+    min-width: self.height;
     horizontal-stretch: 0;
     vertical-stretch: 0;
     border-radius: Theme.radius;
@@ -36,8 +42,10 @@ export component AppButton inherits Rectangle {
     background: root.kind == ButtonKind.primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
         : root.kind == ButtonKind.danger ? (touch.has-hover ? Theme.danger-hover : Theme.danger)
         : root.kind == ButtonKind.veil ? (touch.has-hover ? Theme.veil-hover : Theme.veil)
+        : root.kind == ButtonKind.glass ? (touch.has-hover ? Theme.glass-hover : Theme.glass-button)
         : touch.has-hover ? Theme.control-hover
         : root.kind == ButtonKind.normal ? Theme.control
+        : root.kind == ButtonKind.soft ? Theme.raised
         : transparent;
     animate background { duration: Theme.quick; }
 
@@ -48,7 +56,7 @@ export component AppButton inherits Rectangle {
     forward-focus: focus;
 
     HorizontalLayout {
-        padding-left: root.text == "" ? 8px : Theme.space-l;
+        padding-left: root.text == "" ? (root.height - 19px) / 2 : root.icon.width > 0 ? 14px : Theme.space-l;
         padding-right: self.padding-left;
         spacing: Theme.space-s;
         alignment: center;
@@ -58,30 +66,36 @@ export component AppButton inherits Rectangle {
             Image {
                 source: root.icon;
                 colorize: root.icon-color;
-                width: 18px;
+                width: root.text == "" ? 19px : 18px;
                 height: self.width;
             }
         }
         if root.text != "": Text {
             text: root.text;
             color: root.foreground;
-            font-size: Theme.font-body;
-            font-weight: root.filled ? 600 : 400;
+            font-size: Theme.font-button;
+            font-weight: root.kind == ButtonKind.soft ? 400 : 600;
+            vertical-alignment: center;
+        }
+        if root.remark != "": Text {
+            text: root.remark;
+            color: root.foreground;
+            font-size: Theme.font-button;
             vertical-alignment: center;
         }
         if root.hotkey != "": VerticalLayout {
             alignment: center;
             Rectangle {
                 height: 22px;
-                border-radius: 5px;
+                border-radius: 6px;
                 background: root.foreground.with-alpha(0.14);
                 HorizontalLayout {
-                    padding-left: 6px;
-                    padding-right: 6px;
+                    padding-left: 7px;
+                    padding-right: 7px;
                     Text {
                         text: root.hotkey;
                         color: root.foreground;
-                        font-size: Theme.font-small;
+                        font-size: Theme.font-tiny;
                         vertical-alignment: center;
                     }
                 }

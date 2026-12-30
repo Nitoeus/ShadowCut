@@ -1,338 +1,27 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { AppState, ClipsState, Connection, Page, SettingsState, ToggleId } from "../state.slint";
-import { AppButton, ButtonKind } from "../components/button.slint";
+import { AppState, ClipsState, Page } from "../state.slint";
 import { ClipCard, ClipCards } from "../components/clip_card.slint";
-import { LastClip } from "../components/last_clip.slint";
-import { Card, IconBadge, PageFrame } from "../components/layout.slint";
+import { HeroClip, NoClips } from "../components/hero_clip.slint";
+import { Heading } from "../components/layout.slint";
 import { LinkButton } from "../components/link_button.slint";
-import { SoundStrip } from "../components/sound_strip.slint";
-import { Toggle } from "../components/toggle.slint";
+import { RecordDeck } from "../components/record_deck.slint";
+import { ReplayCard, SoundCard } from "../components/record_options.slint";
 
-component RecordRowCard inherits Card {
-    in property <bool> compact;
-
-    property <bool> is-offline: AppState.connection == Connection.offline;
-    property <string> subtitle: SettingsState.video-specs + " · " + SettingsState.size-per-minute;
-    property <string> state-title: AppState.recording
-        ? Texts.get("record.running") + " · " + AppState.recording-time
-        : Texts.get("nav.record");
-
-    if !root.compact: HorizontalLayout {
-        spacing: Theme.space-l;
-        VerticalLayout {
-            alignment: center;
-            IconBadge {
-                icon: root.is-offline ? @image-url("../icons/replay.svg")
-                    : AppState.recording ? @image-url("../icons/stop.svg")
-                    : @image-url("../icons/record.svg");
-                tint: AppState.recording ? Theme.danger-soft : Theme.accent-soft;
-                foreground: AppState.recording ? Theme.danger : Theme.accent-text;
-                size: 42px;
-                icon-size: 20px;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            spacing: 2px;
-            Text {
-                text: root.state-title;
-                color: Theme.text;
-                font-size: Theme.font-title;
-                font-weight: 600;
-                overflow: elide;
-            }
-            Text {
-                text: root.subtitle;
-                color: Theme.text-muted;
-                font-size: Theme.font-small;
-                overflow: elide;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            HorizontalLayout {
-                spacing: Theme.space-m;
-                alignment: end;
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 0;
-                    LinkButton {
-                        text: Texts.get("settings.hotkey_change");
-                        label: Texts.get("video.title") + ": " + self.text;
-                        clicked => {
-                            SettingsState.tab = SettingsState.video-tab;
-                            AppState.open(Page.settings);
-                        }
-                    }
-                }
-                AppButton {
-                    enabled: AppState.connection != Connection.connecting;
-                    kind: AppState.recording ? ButtonKind.danger : ButtonKind.primary;
-                    icon: root.is-offline ? @image-url("../icons/replay.svg")
-                        : AppState.recording ? @image-url("../icons/stop.svg")
-                        : @image-url("../icons/record.svg");
-                    text: root.is-offline ? Texts.get("record.connect_again")
-                        : AppState.recording ? Texts.get("record.stop")
-                        : Texts.get("record.start");
-                    hotkey: root.is-offline ? "" : SettingsState.record-hotkey;
-                    clicked => {
-                        if (root.is-offline) {
-                            AppState.connect-again();
-                        } else {
-                            AppState.toggle-recording();
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if root.compact: VerticalLayout {
-        spacing: Theme.space-m;
-        HorizontalLayout {
-            spacing: Theme.space-m;
-            VerticalLayout {
-                alignment: center;
-                IconBadge {
-                    icon: root.is-offline ? @image-url("../icons/replay.svg")
-                        : AppState.recording ? @image-url("../icons/stop.svg")
-                        : @image-url("../icons/record.svg");
-                    tint: AppState.recording ? Theme.danger-soft : Theme.accent-soft;
-                    foreground: AppState.recording ? Theme.danger : Theme.accent-text;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                spacing: 2px;
-                Text {
-                    text: root.state-title;
-                    color: Theme.text;
-                    font-size: Theme.font-title;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                Text {
-                    text: root.subtitle;
-                    color: Theme.text-muted;
-                    font-size: Theme.font-small;
-                    wrap: word-wrap;
-                }
-            }
-        }
-        HorizontalLayout {
-            spacing: Theme.space-m;
-            AppButton {
-                horizontal-stretch: 1;
-                enabled: AppState.connection != Connection.connecting;
-                kind: AppState.recording ? ButtonKind.danger : ButtonKind.primary;
-                icon: root.is-offline ? @image-url("../icons/replay.svg")
-                    : AppState.recording ? @image-url("../icons/stop.svg")
-                    : @image-url("../icons/record.svg");
-                text: root.is-offline ? Texts.get("record.connect_again")
-                    : AppState.recording ? Texts.get("record.stop")
-                    : Texts.get("record.start");
-                hotkey: root.is-offline ? "" : SettingsState.record-hotkey;
-                clicked => {
-                    if (root.is-offline) {
-                        AppState.connect-again();
-                    } else {
-                        AppState.toggle-recording();
-                    }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                LinkButton {
-                    text: Texts.get("settings.hotkey_change");
-                    label: Texts.get("video.title") + ": " + self.text;
-                    clicked => {
-                        SettingsState.tab = SettingsState.video-tab;
-                        AppState.open(Page.settings);
-                    }
-                }
-            }
-        }
-    }
-}
-
-component ReplayRowCard inherits Card {
-    in property <bool> compact;
-
-    if !root.compact: HorizontalLayout {
-        spacing: Theme.space-l;
-        VerticalLayout {
-            alignment: center;
-            IconBadge {
-                icon: @image-url("../icons/replay.svg");
-                tint: SettingsState.replay-enabled ? Theme.secondary-soft : Theme.control;
-                foreground: SettingsState.replay-enabled ? Theme.secondary-text : Theme.text-muted;
-                size: 42px;
-                icon-size: 20px;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            spacing: 2px;
-            HorizontalLayout {
-                spacing: Theme.space-s;
-                alignment: start;
-                Text {
-                    text: Texts.get("replay.title");
-                    color: Theme.text;
-                    font-size: Theme.font-title;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 20px;
-                        border-radius: 5px;
-                        background: SettingsState.replay-enabled ? Theme.secondary-soft : Theme.control;
-                        HorizontalLayout {
-                            padding-left: 7px;
-                            padding-right: 7px;
-                            Text {
-                                text: SettingsState.replay-enabled ? Texts.get("replay.is_on") : Texts.get("replay.is_off");
-                                color: SettingsState.replay-enabled ? Theme.secondary-text : Theme.text-muted;
-                                font-size: Theme.font-small;
-                                font-weight: 600;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-                }
-            }
-            Text {
-                text: SettingsState.replay-description;
-                color: Theme.text-muted;
-                font-size: Theme.font-small;
-                overflow: elide;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 0;
-            HorizontalLayout {
-                spacing: Theme.space-m;
-                alignment: end;
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 0;
-                    LinkButton {
-                        text: Texts.get("settings.hotkey_change");
-                        label: Texts.get("replay.title") + ": " + self.text;
-                        clicked => {
-                            SettingsState.tab = SettingsState.replay-tab;
-                            AppState.open(Page.settings);
-                        }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 0;
-                    Toggle {
-                        label: Texts.get("replay.title");
-                        on: SettingsState.replay-enabled;
-                        toggled(on) => { SettingsState.toggle(ToggleId.replay, on); }
-                    }
-                }
-                AppButton {
-                    enabled: AppState.replay-running;
-                    kind: ButtonKind.normal;
-                    icon: @image-url("../icons/replay.svg");
-                    text: SettingsState.replay-save;
-                    hotkey: SettingsState.replay-hotkey;
-                    clicked => { AppState.save-replay(); }
-                }
-            }
-        }
-    }
-    if root.compact: VerticalLayout {
-        spacing: Theme.space-m;
-        HorizontalLayout {
-            spacing: Theme.space-m;
-            VerticalLayout {
-                alignment: center;
-                IconBadge {
-                    icon: @image-url("../icons/replay.svg");
-                    tint: SettingsState.replay-enabled ? Theme.secondary-soft : Theme.control;
-                    foreground: SettingsState.replay-enabled ? Theme.secondary-text : Theme.text-muted;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                horizontal-stretch: 1;
-                spacing: 2px;
-                Text {
-                    text: Texts.get("replay.title") + " · " + (SettingsState.replay-enabled ? Texts.get("replay.is_on") : Texts.get("replay.is_off"));
-                    color: Theme.text;
-                    font-size: Theme.font-title;
-                    font-weight: 600;
-                    overflow: elide;
-                }
-                Text {
-                    text: SettingsState.replay-description;
-                    color: Theme.text-muted;
-                    font-size: Theme.font-small;
-                    wrap: word-wrap;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                Toggle {
-                    label: Texts.get("replay.title");
-                    on: SettingsState.replay-enabled;
-                    toggled(on) => { SettingsState.toggle(ToggleId.replay, on); }
-                }
-            }
-        }
-        HorizontalLayout {
-            spacing: Theme.space-m;
-            AppButton {
-                horizontal-stretch: 1;
-                enabled: AppState.replay-running;
-                kind: ButtonKind.normal;
-                icon: @image-url("../icons/replay.svg");
-                text: SettingsState.replay-save;
-                hotkey: SettingsState.replay-hotkey;
-                clicked => { AppState.save-replay(); }
-            }
-            VerticalLayout {
-                alignment: center;
-                LinkButton {
-                    text: Texts.get("settings.hotkey_change");
-                    label: Texts.get("replay.title") + ": " + self.text;
-                    clicked => {
-                        SettingsState.tab = SettingsState.replay-tab;
-                        AppState.open(Page.settings);
-                    }
-                }
-            }
-        }
-    }
-}
-
+/// The clips before the newest one, next to each other.
 component RecentClips inherits VerticalLayout {
     in property <length> available;
 
-    /// The pictures line up with the cards above, not the space around them.
-    property <length> card-width: (root.available + 2 * ClipCards.margin - (root.columns - 1) * Theme.space-xs) / root.columns;
-    property <int> columns: root.available < 600px ? 2 : 3;
+    property <int> columns: root.available < 700px ? 2 : 4;
+    property <length> gap: Theme.space-l - 2 * ClipCards.margin;
+    /// The pictures line up with the rest, not the space around them.
+    property <length> card-width: (root.available + 2 * ClipCards.margin - (root.columns - 1) * root.gap) / root.columns;
 
-    spacing: Theme.space-s;
-    padding-top: Theme.space-s;
+    spacing: 2px;
     HorizontalLayout {
-        Text {
+        Heading {
             text: Texts.get("record.recent");
-            color: Theme.text;
-            font-size: Theme.font-title;
-            font-weight: 600;
-            vertical-alignment: center;
             horizontal-stretch: 1;
         }
         LinkButton {
@@ -341,9 +30,10 @@ component RecentClips inherits VerticalLayout {
         }
     }
     Rectangle {
-        height: ClipCards.height(root.card-width);
+        // The space below the last line is already part of the page.
+        height: ClipCards.height(root.card-width) - ClipCards.margin;
         for clip[i] in ClipsState.recent: ClipCard {
-            x: i * (root.card-width + Theme.space-xs) - ClipCards.margin;
+            x: i * (root.card-width + root.gap) - ClipCards.margin;
             y: 0;
             width: root.card-width;
             visible: i < root.columns;
@@ -352,53 +42,49 @@ component RecentClips inherits VerticalLayout {
     }
 }
 
-export component RecordPage inherits PageFrame {
-    property <bool> is-compact: root.width < 760px;
+/// Everything for recording on the left, and what came out of it on the right.
+export component RecordPage inherits Rectangle {
+    /// Then one part follows below the other.
+    property <bool> is-narrow: root.width < 900px;
+    property <length> side: root.is-narrow ? 18px : 26px;
+    property <length> top: 10px;
+    property <length> gap: 20px;
 
-    content-width: Theme.wide-content;
+    ScrollView {
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, max(controls.y + controls.height, clips.y + clips.height) + root.side);
 
-    // Fluent page header + live status line.
-    VerticalLayout {
-        spacing: 2px;
-        padding-bottom: Theme.space-xs;
-        Text {
-            text: Texts.get("nav.record");
-            color: Theme.text;
-            font-size: Theme.font-page;
-            font-weight: 600;
+        controls := VerticalLayout {
+            x: root.side;
+            y: root.top;
+            width: root.is-narrow ? root.width - 2 * root.side : max(372px, min(396px, root.width * 0.24));
+            height: root.is-narrow ? self.preferred-height : max(self.preferred-height, root.height - root.top - root.side);
+            spacing: 14px;
+            RecordDeck { vertical-stretch: 0; }
+            ReplayCard { vertical-stretch: 0; }
+            SoundCard { vertical-stretch: 1; }
         }
-        HorizontalLayout {
-            spacing: Theme.space-s;
-            alignment: start;
-            VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 8px;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: AppState.recording ? Theme.danger
-                        : AppState.connection == Connection.online ? Theme.secondary
-                        : Theme.text-muted;
-                }
+        clips := VerticalLayout {
+            x: root.is-narrow ? root.side : controls.x + controls.width + 22px;
+            y: root.is-narrow ? controls.y + controls.height + root.gap : root.top;
+            width: root.width - self.x - root.side;
+            // As high as the other column, if that is higher than the window.
+            height: root.is-narrow ? self.preferred-height : max(self.preferred-height, controls.height);
+            spacing: root.gap;
+            for clip in ClipsState.latest: HeroClip {
+                file: clip;
+                vertical-stretch: 1;
+                min-height: root.is-narrow ? clips.width * 9 / 16 : 300px;
+                preferred-height: self.min-height;
             }
-            Text {
-                text: AppState.recording ? Texts.get("record.running") + " · " + AppState.recording-time
-                    : AppState.connection == Connection.online ? Texts.get("record.ready")
-                    : AppState.connection == Connection.offline ? Texts.get("record.offline")
-                    : Texts.get("record.connecting");
-                color: AppState.recording ? Theme.danger : Theme.text-muted;
-                font-size: Theme.font-body;
-                vertical-alignment: center;
+            if ClipsState.latest.length == 0: NoClips {
+                vertical-stretch: 1;
+                min-height: 220px;
+            }
+            if ClipsState.recent.length > 0: RecentClips {
+                available: clips.width;
+                vertical-stretch: 0;
             }
         }
     }
-
-    for clip in ClipsState.latest: LastClip {
-        file: clip;
-        compact: root.is-compact;
-    }
-    RecordRowCard { compact: root.is-compact; }
-    ReplayRowCard { compact: root.is-compact; }
-    SoundStrip { compact: root.width < 900px; }
-    if ClipsState.recent.length > 0: RecentClips { available: root.inner-width; }
 }

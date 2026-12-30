@@ -15,14 +15,13 @@ component PartButton inherits Rectangle {
     callback clicked();
 
     property <bool> only-icon: root.compact && !root.selected;
-    property <color> icon-color: root.selected ? Theme.accent-text : touch.has-hover ? Theme.text : Theme.text-muted;
-    property <color> label-color: root.selected ? Theme.text : touch.has-hover ? Theme.text : Theme.text-muted;
+    property <bool> is-lit: root.selected || touch.has-hover;
 
-    height: root.compact ? Theme.control-height : 38px;
-    border-radius: Theme.radius;
+    height: root.compact ? Theme.control-height : 42px;
+    border-radius: 11px;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
-    background: root.selected ? Theme.control : touch.has-hover ? Theme.veil : transparent;
+    background: root.selected ? Theme.selected : touch.has-hover ? Theme.veil : transparent;
     animate background { duration: Theme.quick; }
 
     accessible-role: tab;
@@ -31,35 +30,24 @@ component PartButton inherits Rectangle {
     accessible-action-default => { root.clicked(); }
     forward-focus: focus;
 
-    // Horizontal bottom Azure indicator bar (compact mode).
-    Rectangle {
-        visible: root.selected && root.compact;
-        x: (root.width - 22px) / 2;
-        y: root.height - 3px;
-        width: 22px;
-        height: 3px;
-        border-radius: 1.5px;
-        background: Theme.accent;
-    }
-
     HorizontalLayout {
-        padding-left: root.only-icon ? Theme.space-s : Theme.space-m;
+        padding-left: root.compact ? 9px : 13px;
         padding-right: self.padding-left;
-        spacing: root.only-icon ? 0px : 10px;
+        spacing: root.compact ? 8px : 13px;
         VerticalLayout {
             alignment: center;
             Image {
                 source: root.part.icon;
-                colorize: root.icon-color;
-                width: 17px;
-                height: 17px;
+                colorize: root.selected ? Theme.accent-text : root.is-lit ? Theme.text : Theme.text-quiet;
+                width: 19px;
+                height: 19px;
             }
         }
         if !root.only-icon: Text {
             text: root.part.name;
-            color: root.label-color;
+            color: root.is-lit ? Theme.text : Theme.text-muted;
             font-size: Theme.font-body;
-            font-weight: root.selected ? 600 : 500;
+            font-weight: root.selected ? 600 : 400;
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
@@ -88,44 +76,36 @@ component PartButton inherits Rectangle {
     }
 }
 
-/// The parts of the settings: a Windows 11 NavigationView list on the left,
-/// or in narrow windows a horizontal strip above them.
+/// The parts of the settings: a list next to them, or in narrow windows a
+/// strip above them.
 export component SettingsNav inherits Rectangle {
     in property <bool> compact;
 
-    property <[Part]> parts: [
+    out property <[Part]> parts: [
         { name: Texts.get("video.title"), icon: @image-url("../icons/monitor.svg") },
         { name: Texts.get("settings.sound"), icon: @image-url("../icons/sound.svg") },
         { name: Texts.get("replay.title"), icon: @image-url("../icons/replay.svg") },
         { name: Texts.get("settings.hotkeys"), icon: @image-url("../icons/keyboard.svg") },
+        { name: Texts.get("settings.look"), icon: @image-url("../icons/palette.svg") },
         { name: Texts.get("settings.general"), icon: @image-url("../icons/settings.svg") },
         { name: Texts.get("settings.about"), icon: @image-url("../icons/info.svg") },
     ];
 
-    // Conditional elements do not make room for themselves.
-    min-height: root.compact ? Theme.control-height : root.parts.length * (38px + Theme.space-xs) - Theme.space-xs;
-    vertical-stretch: 0;
-
     if !root.compact: VerticalLayout {
+        padding: Theme.space-m;
+        padding-top: 6px;
+        padding-left: Theme.space-l;
         alignment: start;
-        spacing: Theme.space-xs;
+        spacing: 2px;
         for part[i] in root.parts: PartButton {
             part: part;
             selected: i == SettingsState.tab;
             clicked => { SettingsState.tab = i; }
         }
     }
-    // Slides to the part that was chosen.
-    if !root.compact: Rectangle {
-        x: 0px;
-        y: SettingsState.tab * (38px + Theme.space-xs) + (38px - self.height) / 2;
-        width: 3px;
-        height: 18px;
-        border-radius: 1.5px;
-        background: Theme.accent;
-        animate y { duration: Theme.calm; easing: ease-out-quart; }
-    }
     if root.compact: HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-m;
         alignment: start;
         spacing: Theme.space-xs;
         for part[i] in root.parts: PartButton {

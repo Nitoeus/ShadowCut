@@ -1,4 +1,4 @@
-use shadowcut_media::VideoSettings;
+use shadowcut_media::{VideoCodec, VideoSettings};
 
 use super::budget::even;
 
@@ -14,6 +14,16 @@ pub struct Limits {
 }
 
 impl Limits {
+    /// Those of an encoder, in the shape of a picture with this size.
+    pub(super) fn of_encoder(codec: VideoCodec, (width, height): (u32, u32)) -> Self {
+        let (longest, most) = (width.max(height), codec.largest_side());
+        let largest = u64::from(height) * u64::from(most) / u64::from(longest.max(1));
+        Self {
+            height: (longest > most).then_some(largest as u32),
+            fps: None,
+        }
+    }
+
     /// Whether a picture of this size and speed must be encoded again.
     pub fn change(self, height: u32, fps: u32) -> bool {
         self.height.is_some_and(|most| height > most) || self.fps.is_some_and(|most| fps > most)
@@ -43,7 +53,6 @@ impl Limits {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shadowcut_media::VideoCodec;
 
     const ORIGINAL: VideoSettings = VideoSettings {
         codec: VideoCodec::Hevc,
@@ -81,5 +90,24 @@ mod tests {
             height: Some(height),
             fps: Some(fps),
         }
+    }
+
+    #[test]
+    fn fits_large_pictures_into_the_encoder() {
+        let fitted = |codec, width, height| {
+            let original = VideoSettings {
+                width,
+                height,
+                ..ORIGINAL
+            };
+            let fitted = Limits::of_encoder(codec, (width, height)).apply(original);
+            (fitted.width, fitted.height)
+        };
+        assert_eq!(fitted(VideoCodec::H264, 5120, 1440), (4096, 1152));
+        assert_eq!(fitted(VideoCodec::H264, 2160, 5120), (1728, 4096));
+        assert_eq!(fitted(VideoCodec::H264, 5160, 2160), (4094, 1714));
+        assert_eq!(fitted(VideoCodec::H264, 4096, 2160), (4096, 2160));
+        assert_eq!(fitted(VideoCodec::Hevc, 7680, 4320), (7680, 4320));
+        assert_eq!(fitted(VideoCodec::Hevc, 10_240, 1440), (8192, 1152));
     }
 }

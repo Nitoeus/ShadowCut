@@ -1,0 +1,188 @@
+import { ClipSign, Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
+import { ClipMenuState } from "../clip_menu_state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { ClipKinds } from "kind_badge.slint";
+import { SearchField } from "search_field.slint";
+import { SortButton } from "sort_choice.slint";
+
+/// How much room the header has.
+export enum HeaderSize { small, medium, large }
+
+/// Shows only one kind of clips, and tells how many there are.
+component KindPill inherits Rectangle {
+    in property <int> kind;
+    in property <string> name;
+    in property <ClipSign> sign;
+    in property <bool> compact;
+
+    property <bool> selected: ClipsState.kind == root.kind;
+    property <color> foreground: root.selected ? Theme.accent-text : touch.has-hover ? Theme.text : Theme.text-muted;
+
+    function choose() {
+        ClipsState.kind = root.kind;
+        ClipsState.changed();
+    }
+
+    height: 34px;
+    horizontal-stretch: 0;
+    border-radius: 17px;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.control : Theme.raised;
+    animate background { duration: Theme.quick; }
+
+    accessible-role: tab;
+    accessible-label: root.name + " " + ClipsState.kind-counts[root.kind];
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.choose(); }
+    forward-focus: focus;
+
+    HorizontalLayout {
+        padding-left: root.compact ? 10px : 13px;
+        padding-right: self.padding-left;
+        spacing: 7px;
+        if root.sign != ClipSign.none && !root.compact: VerticalLayout {
+            alignment: center;
+            Image {
+                source: ClipKinds.icon(root.sign);
+                colorize: Theme.clip-kind(root.sign);
+                width: 15px;
+                height: 15px;
+            }
+        }
+        Text {
+            text: root.name;
+            color: root.foreground;
+            font-size: 13px;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+        }
+        if !root.compact: Text {
+            text: ClipsState.kind-counts[root.kind];
+            color: root.foreground.with-alpha(0.8);
+            font-size: 13px;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.choose();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.choose(); }
+    }
+}
+
+component KindFilter inherits HorizontalLayout {
+    in property <bool> compact;
+
+    spacing: 6px;
+    alignment: start;
+    KindPill {
+        kind: 0;
+        name: Texts.get("clips.any");
+        compact: root.compact;
+    }
+    KindPill {
+        kind: 1;
+        name: Texts.get("clips.replays");
+        sign: ClipSign.replay;
+        compact: root.compact;
+    }
+    KindPill {
+        kind: 2;
+        name: Texts.get("clips.recordings");
+        sign: ClipSign.recording;
+        compact: root.compact;
+    }
+    KindPill {
+        kind: 3;
+        name: Texts.get("clips.cuts");
+        sign: ClipSign.cut;
+        compact: root.compact;
+    }
+}
+
+component ClipSearch inherits SearchField {
+    preferred-width: 220px;
+    text <=> ClipsState.search;
+    placeholder: Texts.get("clips.search");
+    edited => { ClipsState.changed(); }
+}
+
+/// Sorts and marks the clips, and opens their folder in Explorer.
+component ClipTools inherits HorizontalLayout {
+    in property <bool> compact;
+
+    spacing: Theme.space-s;
+    SortButton {
+        kind: ButtonKind.soft;
+        compact: root.compact;
+    }
+    AppButton {
+        kind: ButtonKind.soft;
+        enabled: ClipsState.lines.length > 0;
+        icon: @image-url("../icons/select-all.svg");
+        label: Texts.get("clips.select_all") + " (Ctrl + A)";
+        clicked => { ClipsState.select-all(); }
+    }
+    AppButton {
+        kind: ButtonKind.soft;
+        icon: @image-url("../icons/folder.svg");
+        label: Texts.get("clips.open_folder");
+        clicked => { ClipsState.open-folder(ClipsState.game); }
+    }
+    if ClipsState.game != "": AppButton {
+        kind: ButtonKind.soft;
+        icon: @image-url("../icons/more.svg");
+        label: Texts.get("clips.more");
+        clicked => {
+            ClipMenuState.open-game(ClipsState.game, self.absolute-position.x, self.absolute-position.y + self.height + 4px, self.has-focus);
+        }
+    }
+}
+
+/// The name of the open folder, and everything that decides which of its clips
+/// are shown. In one line if it fits.
+export component ClipsHeader inherits VerticalLayout {
+    in property <HeaderSize> size;
+
+    alignment: start;
+    spacing: Theme.space-s;
+    HorizontalLayout {
+        height: Theme.control-height;
+        spacing: Theme.space-s;
+        Text {
+            text: ClipsState.title;
+            color: Theme.text;
+            font-family: Theme.title-font;
+            font-size: Theme.font-page;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: root.size == HeaderSize.large ? 0 : 1;
+            overflow: elide;
+        }
+        if root.size == HeaderSize.large: VerticalLayout {
+            padding-left: Theme.space-m;
+            alignment: center;
+            horizontal-stretch: 1;
+            KindFilter { }
+        }
+        if root.size != HeaderSize.small: ClipSearch {
+            max-width: 220px;
+            horizontal-stretch: 0;
+        }
+        ClipTools { compact: root.size == HeaderSize.small; }
+    }
+    if root.size == HeaderSize.small: ClipSearch { horizontal-stretch: 1; }
+    if root.size != HeaderSize.large: KindFilter { compact: root.size == HeaderSize.small; }
+}

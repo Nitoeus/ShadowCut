@@ -15,7 +15,7 @@ mod sum;
 pub use apps::{AudioApp, list_audio_apps};
 pub use error::{AudioError, Result};
 pub use format::{CHANNELS, SAMPLE_RATE, wave_format};
-pub use microphones::{Microphone, is_microphone_connected, list_microphones};
+pub use microphones::{Microphone, default_microphone, is_microphone_connected, list_microphones};
 pub use mixer::{SourceClock, TrackMixer, frame_at};
 pub use output::AudioOutput;
 pub use stream::{AudioChunk, AudioSource, AudioStream};

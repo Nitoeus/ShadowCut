@@ -13,12 +13,14 @@ Pencere istendiği an kapatılabilir: kayıt ve kısayollar, simgesi saatin yan�
 | Alt + F8 | Anlık tekrarı kaydet |
 | Sağ Ctrl | Konuşmak için basılı tut |
 
-En üstteki satır hem başlık çubuğu hem menüdür: pencereyi taşımak için boş bir yerinden sürükleyin, ekranı kaplatmak için çift tıklayın. Sağında, her sayfada o an neyin çalıştığı yazar. Oraya tıklamak anlık tekrarı kaydeder ya da kaydı durdurur.
+En üstteki satır hem başlık çubuğu hem menüdür: pencereyi taşımak için boş bir yerinden sürükleyin, ekranı kaplatmak için çift tıklayın. "Kayıt" dışındaki sayfalarda sağında o an neyin çalıştığı yazar: "Son 1 dk hazır"a tıklamak anlık tekrarı kaydeder, kırmızı nokta kaydı başlatır veya durdurur.
 
-- **Kayıt:** en yeni klibi oynatma, kopyalama ve düzenleme düğmeleriyle gösterir. Kaydı başlatır, anlık tekrarı açar, kaydedilen sesleri işaretler ve önceki klipleri listeler. "Değiştir" o kartın ayarlarına götürür. "Sistem"e tıklamak diğer bütün uygulamaların sesini açar veya kapatır.
-- **Klipler:** üstte oyunların klasörlerini, altta gün gün klipleri gösterir; süzülebilir ve aranabilir. Resme tıklamak klibi oynatır, makas düzenleyiciyi açar.
+Menüde dört sayfa vardır. "Düzenleyici" en yeni klibi orada açar, bkz. [Klip düzenleme](#klip-düzenleme). Diğerleri:
+
+- **Kayıt:** iki büyük düğme kaydı başlatır ve anlık tekrarı kaydeder. Üstlerindeki liste ekranı seçer, altlarındaki "Kalite" görüntü ayarlarına götürür. Sonra anlık tekrarın anahtarı ve süresi, ardından kaydedilen her ses için bir anahtar gelir. Kayıt sürerken süresi, boyutu ve anı işaretleyen bir düğme görünür. Diğer tarafta oynatma, düzenleme ve kopyalama düğmeleriyle en yeni klip, altında önceki klipler durur.
+- **Klipler:** solda bütün klipleri, favorileri ve oyunların klasörlerini, yanında gün gün klipleri gösterir. Kliplerin üstündeki düğmeler yalnızca tekrarları, kayıtları veya kesilmişleri gösterir. Resme tıklamak klibi oynatır, makas düzenleyiciyi açar. Klasörlerin altında kliplerin ne kadar yer kapladığı ve ne kadar yer kaldığı yazar.
   - Fare kartın üstünde durunca klip en çok 30 saniye sessizce oynar.
-  - Resimlerdeki renkli işaret tekrarı, kaydı ve kesilmiş klibi ayırır. "Kesilmiş hâli var" yazısı, içinden bir bölüm kesilmiş klipleri gösterir. Bu, NTFS sürücülerde bilinir.
+  - Resimlerin altındaki renkli işaret tekrarı, kaydı ve kesilmiş klibi ayırır. "Kesilmiş hâli var" yazısı, içinden bir bölüm kesilmiş klipleri gösterir. Bu, NTFS sürücülerde bilinir.
   - "Kesilmişler" kestiklerinizi listeler. Üstündeki "Asıllarını sil", sayı ve boyutu gösterip sorduktan sonra bunların kesildiği klipleri geri dönüşüm kutusuna taşır. Kestikleriniz, favoriler ve taslağı olan klipler kalır.
   - Aramanın yanındaki düğme tarihe, boyuta veya ada göre sıralar; düzenleyicideki liste için de geçerlidir.
   - Yıldız klibi favori yapar, "Favoriler" yalnızca onları gösterir. Klip burada yeniden adlandırılsa veya taşınsa da yıldızı kalır.
@@ -29,12 +31,13 @@ En üstteki satır hem başlık çubuğu hem menüdür: pencereyi taşımak içi
   - Klibi basılı tutup fareyi çekmek ya da boş yerden kutu çizmek de birden çok klip seçer. Üstteki çubuk hepsini birden düzenleyiciye ekler, taşır, kopyalar veya siler.
   - Silinen klipler Ctrl + Z veya "Geri al" ile eski klasörüne döner. Bu, pencere açıkken silinen son 20 seferi kapsar.
   - Sağ tık menüsündeki "Küçült" klibin küçük bir kopyasını yazar (HEVC, en çok 1080p ve 60 FPS). Asıl klip kalır.
-  - Klasör şeridini basılı tutup sağa sola çekerek kaydırın.
-  - Klasörler de aynı şekilde seçilir. Delete, sorduktan sonra içlerindeki klipleri geri dönüşüm kutusuna taşır. İçinde başka dosyalar da olan klasör yerinde kalır.
+  - Klasörler Ctrl + tık ve Shift + tık ile seçilir. Delete, sorduktan sonra içlerindeki klipleri geri dönüşüm kutusuna taşır. İçinde başka dosyalar da olan klasör yerinde kalır.
   - Klibe sağ tıklayarak ya da üç noktasından taşıyın, dosyasını kopyalayın, adını değiştirin, resmini oyunun resmi yapın veya taslağını silin. Son tıklanan klipte F2 adını değiştirir, Ctrl + C kopyalar, Delete sorduktan sonra siler.
   - Klasöre sağ tıklayarak başa sabitleyin, resmini değiştirin, seçin ya da silin.
-- **Ayarlar:** solda görüntü, ses, anlık tekrar, kısayollar ve diğerleri listelenir. "Genel" bölümünden canlı önizleme ve oyunun rengi kapatılabilir. Dar pencerede liste, üstte bir simge satırı olur. Ses izlerinin dosyadaki sırasını değiştirmek için noktalarından sürükleyin.
-  - Görüntüdeki "Küçük dosya" HEVC ile en çok 15 Mbps kaydeder.
+- **Ayarlar:** bölümler solda listelenir; dar pencerede liste, üstte bir simge satırı olur.
+  - **Görüntü:** kaliteyi tek tıkla seçin: "Küçük dosya" (HEVC ile 1080p), "Dengeli", "Yüksek" veya "En iyi". Her birinde bir dakikanın ne kadar tuttuğu yazar, hiçbiri ekranın gösterebildiğinden fazlasını istemez. Altındaki satır diske kaç saat daha sığacağını söyler. "İnce ayar" her değeri ayrı ayrı değiştirir.
+  - **Ses:** her satır ayrı bir iz olur ve kendi anahtarı vardır. Dosyadaki sırayı değiştirmek için satırı noktalarından sürükleyin. Siz değiştirmedikçe mikrofon oyunun hemen altındadır.
+  - **Görünüm:** açık, koyu veya Windows ile aynı tema, düğmelerin ve seçimlerin rengi, kliplerin boyutu. Canlı önizleme, oyunun rengi ve internetten gelen resimler buradan kapatılır.
   - "Klipler için sınır" klipler çok yer kaplayınca haber verir. Diskte 5 GB'tan az kalınca da uyarı çıkar. Hiçbir şey kendiliğinden silinmez.
   - Seçtiğiniz bir uygulama açıkken klipte hiç sesi yoksa kaydedince haber verilir.
 
@@ -44,7 +47,7 @@ Ayarlar `%APPDATA%\ShadowCut\settings.json` dosyasındadır. Seçilen resimler (
 
 ## Oyunların resimleri
 
-Steam'de kurulu oyunlar, Steam'in bu bilgisayarda tuttuğu resmi gösterir. Diğerleri için ShadowCut bir kez Steam mağazasına, sonra VALORANT gibi oyunları da bilen Microsoft mağazasına sorar ve resmi `%LOCALAPPDATA%\ShadowCut\game-pictures` klasöründe saklar. Yalnızca oyunun adı veya oradaki numarası gönderilir, oluşturduğunuz klasörlerin adı asla gönderilmez. Her bağlantıda olduğu gibi mağazalar IP adresinizi görür. Genel ayarlardaki "Oyun görsellerini internetten getir" bunu kapatır. Sizin seçtiğiniz resim her zaman önce gelir.
+Steam'de kurulu oyunlar, Steam'in bu bilgisayarda tuttuğu resmi gösterir. Diğerleri için ShadowCut bir kez Steam mağazasına, sonra VALORANT gibi oyunları da bilen Microsoft mağazasına sorar ve resmi `%LOCALAPPDATA%\ShadowCut\game-pictures` klasöründe saklar. Yalnızca oyunun adı veya oradaki numarası gönderilir, oluşturduğunuz klasörlerin adı asla gönderilmez. Her bağlantıda olduğu gibi mağazalar IP adresinizi görür. Görünüm ayarlarındaki "Oyun görsellerini internetten getir" bunu kapatır. Sizin seçtiğiniz resim her zaman önce gelir.
 
 ## Oyunun üstündeki bildirimler
 
@@ -52,7 +55,7 @@ Sağ üst köşedeki küçük bildirim kaydın başladığını, kaydın veya te
 
 ## Klip izleme
 
-Klibin resmine tıklamak onu düzenleyici olmadan, kendi sayfasında oynatır. Üstteki düğmeler siler, klasörde gösterir, dosyasını kopyalar veya düzenleyiciyi açar. Ses düzeyi yalnızca ShadowCut'ta duyduğunuzu değiştirir, dosyayı değiştirmez. Zaman çubuğu farenin altındaki anı küçük bir resimle gösterir; çarpanlı düğme klibi yavaş veya hızlı oynatır. Çubuğun üstündeki turuncu işaretler, kayıt sırasında işaretlenen anlardır. Tıklayınca oraya gidilir.
+Klibin resmine tıklamak onu düzenleyici olmadan, kendi sayfasında oynatır. Üstteki düğmeler favori yapar, siler, klasörde gösterir, dosyasını kopyalar veya düzenleyiciyi açar. Ses düzeyi yalnızca ShadowCut'ta duyduğunuzu değiştirir, dosyayı değiştirmez. Zaman çubuğu farenin altındaki anı küçük bir resimle gösterir; çarpanlı düğme klibi yavaş veya hızlı oynatır. Çubuğun üstündeki sarı işaretler, kayıt sırasında işaretlenen anlardır. Tıklayınca oraya gidilir.
 
 İşaretler video dosyasının içinde durur, bu yüzden dosya taşınsa veya adı değişse de kalır. Bunun için NTFS sürücü gerekir. Dosya internete yüklenince veya gönderilince kaybolurlar.
 
@@ -78,7 +81,7 @@ FPS veya boyut değişince görüntü yeniden kodlanır, bu yüzden kayıpsız o
 
 ## Klip düzenleme
 
-Klipteki makas düzenleyiciyi açar. Solda klasörler durur, açık olan klip işaretlidir ve her klibin boyutu yazar. Fare bir klibin üstünde durunca yanında büyük bir önizleme sessizce oynar. Açmak için bir klibe tıklayın; başka klasöre taşımak için klasöre, sona eklemek için zaman çizelgesine sürükleyin. Sağ tık menüsündeki "Timeline'a ekle" de sona ekler. "Oynat"ın yanındaki düğmeler aynı listenin önceki ve sonraki klibine gider, "Klibi sil" açık olanı sorduktan sonra geri dönüşüm kutusuna taşır.
+Klipteki makas düzenleyiciyi açar. Solda klasörler durur, açık olan klip işaretlidir ve her klibin boyutu yazar. Fare bir klibin üstünde durunca yanında büyük bir önizleme sessizce oynar. Açmak için bir klibe tıklayın; başka klasöre taşımak için klasöre, sona eklemek için zaman çizelgesine sürükleyin. Sağ tık menüsündeki "Zaman çizelgesine ekle" de sona ekler. Page Up ve Page Down aynı listenin önceki ve sonraki klibine gider; klasörler gizliyken üstteki oklar da aynısını yapar. Üstteki çöp kutusu açık olanı sorduktan sonra geri dönüşüm kutusuna taşır. Her parçanın resminde numarası, süresi ve adı yazar.
 
 Listenin üstündeki "Klipler" kayıtları ve tekrarları, "Kesilenler" onlardan kestiklerinizi gösterir.
 
@@ -86,21 +89,21 @@ Listede bir klibi tutup yukarı veya aşağı çekmek yoldaki klipleri seçer; l
 
 Videoyu doğrudan önizlemede ayarlayın: tekerlek farenin olduğu yere yakınlaştırır, sürükleme taşır, çift tık tümünü gösterir. Bu, oynatma çizgisindeki parçayı ya da seçiliyse yakınlaştırma anını değiştirir.
 
-Sağ üstteki dişli, seçili olanın özelliklerini önizlemenin yanında gösterir. Bölümler adlarına tıklanınca açılıp kapanır:
+Sağ üstteki kaydırıcı simgesi, seçili olanın özelliklerini önizlemenin yanında gösterir:
 
 - **Konum ve boyut:** resmin büyüklüğü, görünen yeri, çeyrek dönüşler ve çevirme.
 - **Renk:** hazır renkler ya da kendi parlaklık, kontrast, doygunluk ve sıcaklık ayarınız.
-- **Yakınlaştırma anı:** bir süreliğine yaklaşır: ne kadar, nereye, ne zaman ve ne kadar uzun. Zaman çizelgesindeki çubuğu sürüklenebilir ve iki ucundan çekilebilir.
-- **Geçiş:** görüntü karanlıktan açılır veya sonunda kararır.
+- **Yakınlaştırma:** "Ekle" bir süreliğine yaklaşır: ne kadar, nereye, ne zaman ve ne kadar uzun. Zaman çizelgesindeki çubuğu sürüklenebilir ve iki ucundan çekilebilir.
+- **Geçiş:** "Ekle" ile görüntü karanlıktan açılır veya sonunda kararır.
 - **Ses:** ses düzeyi ve ne kadar yavaş başlayıp biteceği.
 
 Birden çok parça seçerseniz hepsi birlikte değişir. Yeni klip önizlemedeki gibi görünür. Görüntüyü değiştiren her şey yeniden kodlama gerektirir, yani kayıpsız olmaz.
 
-Kaydırıcıyı çekin veya sayı yazın. Yanındaki ok olağan değere döndürür. Pencere panel için çok darsa en önemli iki kaydırıcı zaman çizelgesinin üstünde görünür.
+Kaydırıcıyı çekin veya sayı yazın. Değişmiş bir değerin adına tıklamak onu olağan hâline döndürür, "Sıfırla" bütün bölümü döndürür. Pencere panel için çok darsa en önemli iki kaydırıcı zaman çizelgesinin üstünde görünür.
 
 Klasörlerin, özelliklerin veya zaman çizelgesinin yanındaki boşluğu çekerek bu bölümleri büyütüp küçültün. ShadowCut boyutları hatırlar; boşluğa çift tıklamak olağan boyuta döndürür.
 
-Zaman çizelgesi görüntüyü ve her sesi parçalar hâlinde gösterir:
+Zaman çizelgesi görüntüyü ve her sesi parçalar hâlinde gösterir. Üstündeki araçların adını ve tuşunu fare gösterir:
 
 - **Böl** oynatma çizgisindekini ikiye ayırır. Yanındaki iki düğme çizginin solunu veya sağını bir sonraki kesime kadar siler.
 - **Taşıma:** parçayı sürükleyin. Görüntüler hep boşluksuz sıralanır; diğerleri yer açar ve parçanın geleceği yeri bir çizgi gösterir.
@@ -108,25 +111,23 @@ Zaman çizelgesi görüntüyü ve her sesi parçalar hâlinde gösterir:
 - **Birden çok parça seçme:** Ctrl + tık ya da boş yerden (veya Shift ile her yerden) kutu çizme.
 - **Sağ tık** geri kalan her şeyi içeren menüyü açar: kopyala, yapıştır, çoğalt, sustur, yavaşça başlat veya bitir, tekrar tekrar oynat, yalnızca seçileni tut.
 
-Sesler görüntüyü izler. "Bağlı" düğmesi onları ayırır; o zaman ses tek başına taşınır ve kısaltılır. Seçili bir ses her zaman tek başına bölünebilir, silinebilir, açılıp kısılabilir. Üstündeki iki yuvarlak tutamak ne kadar yavaş başlayıp biteceğini belirler. Görüntünün bitişinden sonraki sesler koyu görünür ve dışa aktarılmaz.
+Sesler görüntüyü izler. Zincir onları ayırır; o zaman ses tek başına taşınır ve kısaltılır. Seçili bir ses her zaman tek başına bölünebilir, silinebilir, açılıp kısılabilir. Üstündeki iki yuvarlak tutamak ne kadar yavaş başlayıp biteceğini belirler. Görüntünün bitişinden sonraki sesler koyu görünür ve dışa aktarılmaz.
 
-Kayıt sırasında işaretlenen anların zaman çizelgesinin üstünde turuncu işareti vardır. Tıklayınca oraya gidilir.
+Kayıt sırasında işaretlenen anların zaman çizelgesinin üstünde sarı işareti vardır. Tıklayınca oraya gidilir.
 
-Kenarlar yakındaki kenarlara ve oynatma çizgisine yapışır. "Mıknatıs" bunu kapatır, Alt ise yalnızca o an için kapatır. Sağdaki kaydırıcı zaman çizelgesini büyütür, "Sığdır" yeniden hepsini gösterir.
+Kenarlar yakındaki kenarlara ve oynatma çizgisine yapışır. Mıknatıs bunu kapatır, Alt ise yalnızca o an için kapatır. Sağdaki kaydırıcı zaman çizelgesini büyütür, yanındaki düğme yeniden hepsini gösterir.
 
 Soldaki etiketler sesin tamamını değiştirir: düzeyi, susturma ve yeni dosyayı değiştirmeden tek başına dinlemek için kulaklık. Sırayı değiştirmek için noktalarından sürükleyin; yeni dosyadaki izlerin sırası da budur.
 
-"Yakınlaştır" görüntüyü çizgiden başlayarak üç saniye büyütür. Görüntü satırındaki mavi çubuk yakınlaştırmadır ve parçasıyla birlikte taşınır. "Klip ekle" başka bir kliple devam eder; görüntünün boyutunu ilk klip belirler, biçimi farklı olanların kenarları siyah kalır. Kamera, o anki görüntüyü PNG olarak oyunun kliplerinin yanına kaydeder.
+"Yakınlaştır" görüntüyü çizgiden başlayarak üç saniye büyütür. Görüntü satırındaki çubuk yakınlaştırmadır ve parçasıyla birlikte taşınır. "Klip ekle" başka bir kliple devam eder; görüntünün boyutunu ilk klip belirler, biçimi farklı olanların kenarları siyah kalır. Kamera, o anki görüntüyü PNG olarak oyunun kliplerinin yanına kaydeder.
 
 "Müzik ekle" bir MP3, WAV, M4A, FLAC, OGG, OPUS veya WMA dosyasını oynatma çizgisinden başlatır; dosyaları pencereye bırakmak da aynısını yapar, videolar ise sona eklenir. Müziğin kendi satırı vardır ve her ses gibi taşınır, bölünür ve kısılır ama hiçbir görüntüye bağlı değildir: video parçaları silinince yerinde kalır. Dosyanın kendisi kopyalanmaz. Taşınır veya silinirse taslak yine açılır ve neyin eksik olduğunu söyler.
 
 Değişiklikler kendiliğinden taslak olarak saklanır, böylece başka gün devam edilebilir. Geri almak o zaman özgün klibe kadar döner. Dışa aktarınca taslak biter.
 
-Zaman çizelgesinin üstünde yeni dosyanın tahmini boyutu yazar ve düzenledikçe değişir.
+"Dışa aktar" hemen oyunun klasörüne yeni bir dosya yazar, özgün klip olduğu gibi kalır. Yeni dosyanın tahmini boyutu düğmenin üstünde yazar ve düzenledikçe değişir. Bu sırada başka bir klibi düzenleyebilirsiniz: yenileri sıraya girer, en alttaki çubuk ilerlemeyi gösterir ve durdurur. Sıradaki klipler o zamana kadar silinemez, taşınamaz. Üstteki film simgesi seçenekleri açar; seçimleriniz hatırlanır:
 
-"Dışa aktar" hemen oyunun klasörüne yeni bir dosya yazar, özgün klip olduğu gibi kalır. Bu sırada başka bir klibi düzenleyebilirsiniz: yenileri sıraya girer, en alttaki çubuk ilerlemeyi gösterir ve durdurur. Sıradaki klipler o zamana kadar silinemez, taşınamaz. Yanındaki "Seçenekler" nasıl yazılacağını belirler ve hatırlanır:
-
-- **Görüntü:** kayıpsız hızlı kopya (varsayılan; parçalar en çok bir saniye erken başlayabilir) ya da tam kestiğiniz yer. Yakınlaştırılmış ve farklı kliplerden gelen parçalar hep yeniden kodlanır.
+- **Kesim türü:** "Kayıpsız" hızlı bir kopyadır (varsayılan; parçalar en çok bir saniye erken başlayabilir), "Tam yerinden" kestiğiniz yerde başlar. Yakınlaştırılmış ve farklı kliplerden gelen parçalar hep yeniden kodlanır.
 - **Hazır ayar:** "Özgün" hiçbir şeyi değiştirmez, "Paylaşım" H.264, "Küçük" HEVC kullanır; ikisi de en çok 1080p ve 60 FPS. "Özel" aşağıda sizin seçtiklerinizdir.
 - **Codec, bit hızı ve türü:** klipteki gibi ya da 2-60 Mbps ile H.264 veya HEVC, değişken veya sabit. Tahmini boyut en altta görünür.
 - **Dosya boyutu:** olduğu gibi ya da en çok 10, 25 veya 50 MB. Bütün sesler o zaman tek izdedir, codec ve bit hızı kendiliğinden seçilir.

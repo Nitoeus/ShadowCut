@@ -111,7 +111,7 @@ impl Encoded {
 }
 
 /// A file of FFmpeg with a single track.
-struct Output {
+pub(crate) struct Output {
     context: NonNull<ff::AVFormatContext>,
     rate: u32,
     packet: Packet,
@@ -121,7 +121,7 @@ struct Output {
 unsafe impl Send for Output {}
 
 impl Output {
-    fn create(path: &Path, container: &CStr, track: &TrackFormat) -> Result<Self> {
+    pub fn create(path: &Path, container: &CStr, track: &TrackFormat) -> Result<Self> {
         let invalid = || MediaError::InvalidPath(path.to_owned());
         let url = CString::new(path.to_str().ok_or_else(invalid)?).map_err(|_| invalid())?;
         let mut context = ptr::null_mut();
@@ -161,7 +161,7 @@ impl Output {
         Ok(output)
     }
 
-    fn write(&mut self, encoded: &EncodedPacket<'_>) -> Result<()> {
+    pub fn write(&mut self, encoded: &EncodedPacket<'_>) -> Result<()> {
         let size = c_int::try_from(encoded.data.len())
             .map_err(|_| MediaError::OutOfMemory("write the sound file"))?;
         let packet = self.packet.as_ptr();
@@ -183,7 +183,7 @@ impl Output {
         Ok(())
     }
 
-    fn finish(self) -> Result<()> {
+    pub fn finish(self) -> Result<()> {
         // SAFETY: the header was written, and nothing is written afterwards.
         let (written, closed) = unsafe {
             (

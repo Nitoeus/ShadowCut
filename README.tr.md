@@ -15,7 +15,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-tr-dark.png" />
-    <img src="docs/images/hero-tr-light.png" alt="ShadowCut klipleri, oyunlara göre" width="1000" />
+    <img src="docs/images/hero-tr-light.png" alt="ShadowCut klipleri ve oyunların listesi" width="1000" />
   </picture>
 </p>
 
@@ -25,7 +25,7 @@
 
 ### Kaydeder, geri sarar
 
-Bir tuşla kayda başlayın ya da anlık tekrar son anları hazır tutsun, olan olduktan sonra kaydedin. Görüntüyü ekran kartı kodlar: H.264 veya HEVC, 240 FPS'ye kadar.
+Bir tuşla kayda başlayın ya da anlık tekrar son anları hazır tutsun, olan olduktan sonra kaydedin. Görüntüyü ekran kartı kodlar: H.264 veya HEVC, 240 FPS'ye kadar. Dört hazır kaliteden birini seçip bir dakikanın ne kadar yer tuttuğunu görün ya da her değeri kendiniz ayarlayın.
 
 İşi küçük bir hizmet yapar, bu yüzden oynarken pencere kapalı kalabilir. Kaydedilen klibi köşede çıkan bir bildirim haber verir; bildirim videoda görünmez.
 
@@ -38,7 +38,7 @@ Bir tuşla kayda başlayın ya da anlık tekrar son anları hazır tutsun, olan 
 
 ### Her ses ayrı izde
 
-Oyun, Discord ya da başka bir uygulama, sistemin geri kalanı ve mikrofonunuz ayrı ayrı kaydedilir. Oyunun sesini kaybetmeden arkadaşlarınızı sonradan susturabilirsiniz. İlk izde bütün sesler birliktedir, böylece her oynatıcı ve site hepsini çalar.
+Oyun, mikrofonunuz, Discord ya da başka bir uygulama ve sistemin geri kalanı ayrı ayrı kaydedilir, her birinin kendi anahtarı vardır. Oyunun sesini kaybetmeden arkadaşlarınızı sonradan susturabilirsiniz. İlk izde bütün sesler birliktedir, böylece her oynatıcı ve site hepsini çalar.
 
 Hangi mikrofonun kaydedileceğini seçebilirsiniz. Mikrofon hep açık olabilir, tuşla açılıp kapanabilir ya da yalnızca tuş basılıyken açılabilir.
 
@@ -115,7 +115,7 @@ ShadowCut, penceresi açılınca ve açık kaldıkça günde bir kez GitHub'da y
 ## Güvenlik ve gizlilik
 
 - Hesap ve izleme yoktur. Videolarınız bilgisayarınızdan çıkmaz.
-- ShadowCut internete iki iş için bağlanır: GitHub'da güncelleme aramak ve bilgisayarınızda resmi olmayan oyunların resmini Steam ve Microsoft mağazalarından istemek. Yalnızca oyunun adı veya oradaki numarası gönderilir. Resimler Ayarlar, Genel bölümünden kapatılabilir.
+- ShadowCut internete iki iş için bağlanır: GitHub'da güncelleme aramak ve bilgisayarınızda resmi olmayan oyunların resmini Steam ve Microsoft mağazalarından istemek. Yalnızca oyunun adı veya oradaki numarası gönderilir. Resimler Ayarlar, **Görünüm** bölümünden kapatılabilir.
 - Oyunların içine hiçbir şey yüklenmez. Görüntüyü ve sesi Windows'un kendisi verir.
 - Yalnızca seçtiğiniz kısayol tuşlarının durumu okunur. Yazdıklarınız kaydedilmez.
 - Anlık tekrar, son anları bilgisayarınızdaki geçici bir dosyada tutar.

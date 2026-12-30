@@ -18,6 +18,7 @@ use crate::clip_library::{Game, game_key};
 use crate::clip_moves::Move;
 use crate::clip_selection;
 use crate::clip_texts::summary;
+use crate::clips_page::wanted::{self, Visible};
 use crate::clips_page::{self, run};
 use crate::export_queue;
 use crate::live_preview;
@@ -35,6 +36,7 @@ const RETRY: Duration = Duration::from_millis(40);
 #[derive(Default)]
 pub struct Files {
     rows: Rc<VecModel<FileRow>>,
+    visible: Visible,
     /// The key of the folder whose clips are listed.
     open_folder: RefCell<Option<String>>,
     /// The clip that was open when the rows were made.
@@ -56,6 +58,9 @@ impl Files {
 pub fn connect(app: &App) {
     let state = app.ui.global::<FilesState>();
     state.set_rows(ModelRc::from(Rc::clone(&app.editor.files.rows)));
+    state.on_scrolled(|first, rows| {
+        with_app(|app| app.editor.files.visible.changed(first, rows, load_pictures));
+    });
     state.on_toggle_folder(|key| with_app(|app| toggle_folder(app, &key)));
     state.on_choose_tab(|tab| {
         with_app(|app| {
@@ -132,7 +137,6 @@ pub fn show(app: &App) {
     let tab = state.get_tab();
 
     let open_folder = files.open_folder.borrow();
-    let mut listed = Vec::new();
     let mut rows = Vec::new();
     let mut revealed = None;
     for game in games.iter() {
@@ -146,21 +150,21 @@ pub fn show(app: &App) {
         rows.push(FileRow {
             is_open,
             is_current: current_key.as_ref() == Some(&game.key),
+            count: in_tab.len() as i32,
             details: summary(in_tab.len(), size, &texts).into(),
             ..app.clips.folder_row(game, &texts)
         });
         if !is_open {
             continue;
         }
-        listed = in_tab_sorted(app, game, tab);
-        for &index in &listed {
+        for index in in_tab_sorted(app, game, tab) {
             let is_current = place == Some(index);
             if is_current {
                 revealed = Some(rows.len());
             }
             rows.push(FileRow {
                 is_current,
-                ..app.clips.clip_row(index, &games, &texts)
+                ..app.clips.clip_row(index, &texts)
             });
         }
     }
@@ -178,16 +182,30 @@ pub fn show(app: &App) {
     if is_new && let Some(revealed) = revealed {
         state.set_revealed(revealed as i32);
     }
-    app.clips.load_folder(&listed);
+    load_pictures(app);
+}
+
+/// Loads the pictures of the rows that are visible, or may soon be.
+fn load_pictures(app: &App) {
+    let files = &app.editor.files;
+    let [seen, around] = files.visible.near(1, files.rows.row_count());
+    let clips = |places: Vec<usize>| {
+        let rows = places
+            .into_iter()
+            .filter_map(|row| files.rows.row_data(row));
+        // Folders have a negative number.
+        rows.filter_map(|row| usize::try_from(row.id).ok())
+            .collect()
+    };
+    wanted::load_lists(app, clips(seen), clips(around));
 }
 
 /// Shows the picture and the length of a clip once they are known.
 pub fn clip_loaded(app: &App, index: usize) {
-    let games = app.clips.games();
     update_row(
         app,
         |row| !row.is_folder && row.id == index as i32,
-        || app.clips.clip_row(index, &games, &app.texts()),
+        || app.clips.clip_row(index, &app.texts()),
     );
 }
 
@@ -212,6 +230,7 @@ fn update_row(app: &App, is_meant: impl Fn(&FileRow) -> bool, loaded: impl Fn() 
         // Only counts the clips of the open list.
         let new = if row.is_folder {
             FileRow {
+                count: row.count,
                 details: row.details,
                 ..new
             }

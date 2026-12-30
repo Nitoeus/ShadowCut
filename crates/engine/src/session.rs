@@ -22,6 +22,8 @@ pub(crate) const VIDEO_TRACK: usize = 0;
 pub struct SessionSettings {
     pub video: VideoSettings,
     pub tracks: Vec<AudioTrack>,
+    /// Apps that are not recorded at all, not even with all others.
+    pub left_out: Vec<AppFilter>,
     /// The name of the first sound track, which contains all others.
     pub mix_name: String,
     pub show_cursor: bool,
@@ -43,19 +45,20 @@ pub struct Session {
 
 impl Session {
     pub fn start(display: &Display, settings: &SessionSettings) -> Result<Self> {
+        let bitrate = settings.video.peak_bitrate()
+            + TRACK_BITRATE * track_count(settings.tracks.len()) as u64;
+        // A full disk is noticed before the graphics card has any work.
+        let replay = settings
+            .replay
+            .as_ref()
+            .map(|replay| ReplayBuffer::new(replay, bitrate).map_err(EngineError::ReplayStorage))
+            .transpose()?;
         let gpu = GpuDevice::for_display(display)?;
         let video = PreparedVideo::new(&gpu, &settings.video)?;
         let audio = PreparedAudio::new(&settings.tracks, &settings.mix_name)?;
 
         let mut formats = vec![video.format()?];
         formats.extend(audio.formats()?);
-        let bitrate = settings.video.peak_bitrate()
-            + TRACK_BITRATE * track_count(settings.tracks.len()) as u64;
-        let replay = settings
-            .replay
-            .as_ref()
-            .map(|replay| ReplayBuffer::new(replay, bitrate).map_err(EngineError::ReplayStorage))
-            .transpose()?;
         let outputs = Outputs::new(formats, replay);
 
         let tracks = settings.tracks.iter().enumerate();
@@ -65,7 +68,8 @@ impl Session {
             .collect();
 
         let start = time_since_boot();
-        let audio = audio.start(start, VIDEO_TRACK + 1, &outputs);
+        let left_out = settings.left_out.clone();
+        let audio = audio.start(left_out, start, VIDEO_TRACK + 1, &outputs);
         let video = video.start(&gpu, display, settings.show_cursor, start, &outputs)?;
         Ok(Self {
             start,

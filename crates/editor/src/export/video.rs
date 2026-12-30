@@ -1,168 +1,16 @@
 use shadowcut_media::{
-    Area, EncodedPacket, FrameInfo, GpuFramePool, Look, MediaError, MediaReader, Mp4Writer,
-    PictureScaler, RateControl, TrackFormat, VideoCodec, VideoEncoder, VideoSettings, frame_rate,
+    Area, EncodedPacket, GpuFramePool, Look, MediaReader, Mp4Writer, PictureScaler, RateControl,
+    TrackFormat, VideoEncoder, VideoSettings,
 };
 
 use super::budget::Budget;
-use super::limits::Limits;
+use super::video_index::VideoIndex;
 use super::{ExportOptions, VIDEO_TRACK};
-use crate::clip::HIGHEST_FPS;
 use crate::error::{EditorError, Result};
-use crate::footage::{Footage, Kind, PlacedClip};
+use crate::footage::{Footage, PlacedClip};
 use crate::playlist::{Part, Playlist};
 use crate::video_source::{VideoSource, graphics_card};
 
-/// Encoding a second time needs a little more data for the same quality.
-const QUALITY_RESERVE: f64 = 1.25;
-const LOWEST_BITRATE: u64 = 4_000_000;
-const HIGHEST_BITRATE: u64 = 200_000_000;
-/// Fewer pictures per second would make a zoom jerky.
-const SMOOTH_FPS: u32 = 30;
-
-/// Where the pictures of the footage are and what they look like.
-pub(super) struct VideoIndex {
-    /// By the numbers of the footage. Music has no pictures.
-    clips: Vec<Option<ClipIndex>>,
-    codec: Option<VideoCodec>,
-    size: (u32, u32),
-}
-
-struct ClipIndex {
-    start: i64,
-    format: TrackFormat,
-    frames: Vec<FrameInfo>,
-}
-
-impl VideoIndex {
-    pub fn read(footage: &Footage) -> Result<Self> {
-        let mut codec = None;
-        let mut clips = Vec::new();
-        for clip in footage.clips() {
-            if clip.kind != Kind::Clip {
-                clips.push(None);
-                continue;
-            }
-            let reader = MediaReader::open(&clip.path)?;
-            let track = reader.video_track().ok_or(EditorError::NoVideo)?;
-            codec = codec.or(reader.video_codec(track));
-            clips.push(Some(ClipIndex {
-                start: clip.start,
-                format: reader.format(track)?,
-                frames: reader.frames(track),
-            }));
-        }
-        Ok(Self {
-            clips,
-            codec,
-            size: footage.info().size,
-        })
-    }
-
-    pub fn codec(&self) -> Option<VideoCodec> {
-        self.codec
-    }
-
-    /// The last time up to `micros` where a clip can be continued, both in the
-    /// footage.
-    pub fn keyframe_before(&self, clip: usize, micros: i64) -> i64 {
-        let Some(clip) = &self.clips[clip] else {
-            return micros;
-        };
-        let ticks = clip.format.ticks(micros - clip.start);
-        clip.start
-            + clip
-                .frames
-                .iter()
-                .rfind(|frame| frame.is_keyframe && frame.ticks <= ticks)
-                .map_or(0, |frame| clip.format.micros(frame.ticks))
-    }
-
-    /// Whether every part can be played without the pictures before it.
-    pub fn can_be_copied(&self, clip: usize, parts: &[Part]) -> bool {
-        let Some(clip) = &self.clips[clip] else {
-            return false;
-        };
-        parts.iter().all(|part| {
-            let start = clip.format.ticks(part.source.start - clip.start);
-            clip.frames
-                .binary_search_by_key(&start, |frame| frame.ticks)
-                .is_ok_and(|index| clip.frames[index].is_keyframe)
-        })
-    }
-    /// Whether the pictures are small enough as they are, and can be shared.
-    pub fn fits(&self, playlist: &Playlist, budget: Budget) -> bool {
-        let (bytes, _) = self.amount(playlist);
-        let seconds = playlist.length().max(1) as f64 / 1e6;
-        self.codec == Some(VideoCodec::H264) && bytes * 8.0 / seconds <= budget.video as f64
-    }
-
-    /// The bytes and the number of the pictures that remain.
-    pub fn amount(&self, playlist: &Playlist) -> (f64, f64) {
-        let (mut bytes, mut count) = (0.0, 0.0);
-        for clip in self.clips.iter().flatten() {
-            for part in playlist.parts() {
-                let start = clip.format.ticks(part.source.start - clip.start);
-                let end = clip.format.ticks(part.source.end - clip.start);
-                for frame in &clip.frames {
-                    if (start..end).contains(&frame.ticks) {
-                        bytes += f64::from(frame.size);
-                        count += 1.0;
-                    }
-                }
-            }
-        }
-        (bytes, count)
-    }
-
-    fn fps(&self) -> u32 {
-        let rates = self
-            .clips
-            .iter()
-            .flatten()
-            .map(|clip| frame_rate(&clip.frames, clip.format.ticks_per_second(), HIGHEST_FPS));
-        rates.max().unwrap_or(HIGHEST_FPS)
-    }
-
-    pub fn exceeds(&self, limits: Limits) -> bool {
-        limits.change(self.size.1, self.fps())
-    }
-
-    /// Settings that follow the choices of the user.
-    pub fn settings_for(
-        &self,
-        playlist: &Playlist,
-        options: &ExportOptions,
-        budget: Option<Budget>,
-    ) -> Result<VideoSettings> {
-        let limited = options.limits.apply(self.settings(playlist)?);
-        Ok(match budget {
-            Some(budget) => budget.limit(limited),
-            None => options.quality().apply(limited),
-        })
-    }
-
-    /// Settings that keep the quality of what remains.
-    fn settings(&self, playlist: &Playlist) -> Result<VideoSettings> {
-        let has_zoom = playlist.parts().iter().any(|part| !part.zooms.is_empty());
-        let (bytes, count) = self.amount(playlist);
-        let mut fps = self.fps();
-        // The picture itself may hardly change, but coming closer must be smooth.
-        while has_zoom && fps < SMOOTH_FPS {
-            fps *= 2;
-        }
-        // The encoder divides its bitrate evenly among all possible pictures.
-        let bitrate = bytes / f64::max(count, 1.0) * 8.0 * f64::from(fps) * QUALITY_RESERVE;
-        Ok(VideoSettings {
-            codec: self.codec.ok_or(MediaError::Unsupported(
-                "video that cannot be encoded again",
-            ))?,
-            width: self.size.0,
-            height: self.size.1,
-            fps,
-            bitrate: (bitrate as u64).clamp(LOWEST_BITRATE, HIGHEST_BITRATE),
-        })
-    }
-}
 /// Writes the pictures that remain.
 pub(super) enum VideoExport {
     Copy(VideoCopy),
@@ -188,7 +36,7 @@ impl VideoExport {
             let copy = VideoCopy::open(&footage.clips()[clip], parts)?;
             return Ok(Self::Copy(copy));
         }
-        let settings = index.settings_for(playlist, options, budget)?;
+        let settings = index.settings_for(playlist, options, budget);
         let rate = options.quality().rate;
         let encode = VideoEncode::open(footage, &settings, rate, playlist)?;
         Ok(Self::Encode(Box::new(encode)))
@@ -284,8 +132,9 @@ impl VideoCopy {
             if self.format.micros(ticks) >= time {
                 return Ok(());
             }
-            // Rounding must not put two pictures at the same time.
-            let ticks = self.last_ticks.map_or(ticks, |last| ticks.max(last + 1));
+            // Rounding must not put two pictures at the same time, or the first one
+            // before the start.
+            let ticks = ticks.max(self.last_ticks.map_or(0, |last| last + 1));
             writer.write(VIDEO_TRACK, &packet.earlier_by(packet.pts - ticks))?;
             self.last_ticks = Some(ticks);
             self.state = Position::NeedsPicture;
@@ -353,7 +202,7 @@ impl VideoEncode {
                 return Ok(());
             }
             self.source.show(next)?;
-            let following = self.next_change(&part, next)?.unwrap_or(i64::MAX);
+            let following = following(next, self.next_change(&part, next)?);
             let replaced = part.on_timeline(following.min(part.source.end));
             let is_last = self.current + 1 == self.parts.len() && following >= part.source.end;
             // Of several pictures for the same place, only the last one counts.
@@ -364,6 +213,7 @@ impl VideoEncode {
         }
         Ok(())
     }
+
     /// The number of the picture at a time in the result.
     fn slot(&self, shown: i64) -> i64 {
         (shown * self.fps + 500_000) / 1_000_000
@@ -407,6 +257,13 @@ impl VideoEncode {
         writing(writer, |write| self.encoder.finish(write))
     }
 }
+
+/// Where to go on after what is shown at `time`. Always later, or a strange file
+/// could hold up the export forever.
+fn following(time: i64, change: Option<i64>) -> i64 {
+    change.map_or(i64::MAX, |change| change.max(time + 1))
+}
+
 /// Writes what an encoder produces and reports the first problem.
 fn writing(
     writer: &mut Mp4Writer,
@@ -419,4 +276,33 @@ fn writing(
         }
     })?;
     Ok(written?)
+}
+
+#[cfg(test)]
+mod tests {
+    use shadowcut_media::TrackClock;
+
+    use super::*;
+
+    #[test]
+    fn always_gets_to_the_next_picture() {
+        assert_eq!(following(5, None), i64::MAX);
+        assert_eq!(following(5, Some(9)), 9);
+        for stuck in [4, 5] {
+            assert_eq!(following(5, Some(stuck)), 6);
+        }
+        // Goes through a clip like the export does.
+        for rate in [15_360, 720_000, 10_000_000] {
+            let clock = TrackClock::new(rate);
+            let pictures: Vec<_> = (0..600).map(|n| n * i64::from(rate) / 60 + n % 7).collect();
+            let (mut time, mut steps) = (0, 0);
+            while time < i64::MAX {
+                let after = pictures.partition_point(|&picture| picture <= clock.ticks(time));
+                let change = pictures.get(after).map(|&picture| clock.micros(picture));
+                time = following(time, change);
+                steps += 1;
+            }
+            assert_eq!(steps, pictures.len(), "at {rate}");
+        }
+    }
 }

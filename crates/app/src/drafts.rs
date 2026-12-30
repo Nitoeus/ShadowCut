@@ -1,5 +1,7 @@
 //! Keeps unfinished edits, so cutting a clip can continue another day.
 
+mod aside;
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -83,6 +85,7 @@ impl DraftStore {
     }
 
     pub fn load(&self, clip: &Path) -> Option<Draft> {
+        self.bring_back(clip);
         let draft = read_draft(&self.file(clip))?;
         // Two paths could have the same key.
         let first = draft.clips.first()?;
@@ -96,6 +99,7 @@ impl DraftStore {
         replace_file(&self.file(&first.path), &serde_json::to_string(draft)?)
     }
 
+    /// Removes the newest draft. See [`Self::remove_all`].
     pub fn remove(&self, clip: &Path) {
         // There may be no draft.
         let _ = std::fs::remove_file(self.file(clip));
@@ -117,16 +121,13 @@ impl DraftStore {
                     is_used = true;
                 }
             }
-            if !is_used {
+            let (true, Some(first)) = (is_used, draft.clips.first()) else {
                 continue;
-            }
-            self.save(&draft)?;
+            };
             // The first clip gives the draft its name.
-            if draft
-                .clips
-                .first()
-                .is_some_and(|clip| self.file(&clip.path) != file)
-            {
+            let target = self.file_like(&file, &first.path);
+            replace_file(&target, &serde_json::to_string(&draft)?)?;
+            if target != file {
                 // It was saved with the new name.
                 let _ = std::fs::remove_file(file);
             }
@@ -141,7 +142,7 @@ impl DraftStore {
         };
         entries
             .filter_map(|entry| Some(entry.ok()?.path()))
-            .filter_map(|path| Some(path.file_stem()?.to_string_lossy().into_owned()))
+            .filter_map(|path| aside::key_of(&path))
             .collect()
     }
 

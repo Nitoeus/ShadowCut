@@ -5,7 +5,6 @@ import { MarkView } from "components/mark_sign.slint";
 import { SoundKind } from "theme.slint";
 import { Clip } from "state.slint";
 
-
 /// What the mouse would grab on the timeline.
 export enum Pointer { arrow, edge, fade }
 
@@ -26,17 +25,20 @@ export struct PieceView {
     chosen: bool,
     /// Floats above the others while the mouse moves it.
     lifted: bool,
+    /// The panel shows its settings, although nothing is selected.
+    current: bool,
     /// Where a sound has become loud, and where it starts to end.
     fade-in: float,
     fade-out: float,
     /// Read aloud.
     label: string,
-    // Only for pictures: the name of the clip, the place of the piece, how long
-    // it is, and which color it has.
+    /// Only for pictures: the place of the piece, how long it is, and the name
+    /// of its clip if there are several.
     title: string,
     length: string,
-    tone: int,
+    clip: string,
 }
+
 export struct SoundRow {
     name: string,
     kind: SoundKind,
@@ -61,13 +63,7 @@ export enum SettingId {
 }
 
 /// Settings that belong together.
-export enum SettingModule { place, color, zoom, fade, sound }
-
-export struct ModuleView {
-    /// What was changed, for while it is closed.
-    summary: string,
-    can-reset: bool,
-}
+export enum SettingModule { place, color, fade, sound }
 
 export struct SettingView {
     /// Where its slider is, from 0 to 1.
@@ -132,15 +128,19 @@ export struct Thumbnail {
     /// The part of the picture that is shown, in its own pixels.
     clip-x: int,
     clip-width: int,
+    /// Belongs to a piece that floats above the others.
+    lifted: bool,
 }
+
 export global EditorState {
     in property <bool> has-clip;
     in property <string> title;
+    /// Such as `Replay · Yesterday 22:41`.
+    in property <string> details;
     in property <image> picture;
     in property <bool> is-playing;
     in property <string> time;
     in property <string> total;
-
 
     in property <float> playhead;
     /// Where the new clip ends. Sounds behind it are not heard.
@@ -160,7 +160,6 @@ export global EditorState {
     in property <float> scale;
 
     in property <int> selected-count;
-    in property <string> selection-text;
     /// The selection contains sounds, with these settings.
     in property <bool> has-sounds;
     in property <float> piece-volume: 1;
@@ -195,11 +194,16 @@ export global EditorState {
     in property <PictureSettings> picture-settings;
     /// The ready-made colors that are chosen, or -1.
     in property <int> color-preset;
-    in property <ModuleView> place-module;
-    in property <ModuleView> color-module;
-    in property <ModuleView> zoom-module;
-    in property <ModuleView> fade-module;
-    in property <ModuleView> sound-module;
+    /// The current picture in each of these colors.
+    in property <[image]> color-previews;
+    /// What was changed, so it can be reset.
+    in property <bool> has-new-place;
+    in property <bool> has-new-colors;
+    in property <bool> has-fade;
+    in property <bool> has-new-sound;
+    /// What the settings belong to, such as `Piece 2`, and how long it is.
+    in property <string> settings-title;
+    in property <string> settings-length;
     /// The setting whose number is being typed.
     in-out property <SettingId> typing: SettingId.none;
     /// Counts how often typing ended, so the page takes the keys back.
@@ -216,6 +220,8 @@ export global EditorState {
 
     in property <bool> can-undo;
     in property <bool> can-redo;
+    /// Something is not in a file of its own yet, so it is kept as a draft.
+    in property <bool> needs-draft;
 
     // Measured by the page.
     in-out property <length> preview-width;
@@ -223,12 +229,11 @@ export global EditorState {
     in-out property <length> timeline-width;
     /// How much taller the rows are than usual.
     in-out property <float> row-growth: 1;
-    out property <length> picture-height: 52px * root.row-growth;
+    out property <length> picture-height: 64px * root.row-growth;
     out property <length> waveform-height: 34px * root.row-growth;
     callback resized();
 
     callback leave();
-
 
     callback toggle-play();
     callback step(forward: bool, is-long: bool);
@@ -263,7 +268,8 @@ export global EditorState {
     callback set-piece-volume(volume: float);
     callback toggle-link();
     callback toggle-magnet();
-    callback trim-here(is-end: bool);    /// The mouse went up after moving a handle or a slider.
+    callback trim-here(is-end: bool);
+    /// The mouse went up after moving a handle or a slider.
     callback gesture-done();
     callback split-here();
     callback move-sound(from: int, to: int);
@@ -323,6 +329,8 @@ export global AddClipState {
     /// Its clips come first.
     in-out property <string> game;
     in property <[Clip]> clips;
+    /// Which rows are visible. Their number may not be known yet.
+    callback scrolled(first: int, rows: int);
 
     callback open();
     callback changed();

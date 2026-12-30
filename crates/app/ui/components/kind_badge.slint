@@ -21,41 +21,60 @@ export global ClipKinds {
 /// A short text on a picture, readable on every one.
 export component Badge inherits Rectangle {
     in property <string> text;
-    in property <image> icon;
-    in property <color> foreground: Theme.on-badge;
 
-    width: content.preferred-width;
-    height: 22px;
+    width: label.preferred-width + 14px;
+    height: 21px;
     border-radius: 6px;
-    background: Theme.badge;
-    content := HorizontalLayout {
-        padding-left: 7px;
-        padding-right: 7px;
-        spacing: 4px;
-        if root.icon.width > 0: VerticalLayout {
-            alignment: center;
-            Image {
-                source: root.icon;
-                colorize: root.foreground;
-                width: 14px;
-                height: 14px;
-            }
-        }
-        Text {
-            text: root.text;
-            color: root.foreground;
-            font-size: Theme.font-small;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
+    background: Theme.glass;
+    label := Text {
+        text: root.text;
+        color: Theme.on-glass;
+        font-size: Theme.font-tiny;
+        vertical-alignment: center;
+        horizontal-alignment: center;
     }
 }
 
-/// Tells replays, recordings and cut clips apart at a glance.
-export component KindBadge inherits Badge {
+/// The kind of a clip and what else is known about it, in one quiet line.
+export component KindLine inherits HorizontalLayout {
     in property <ClipSign> kind;
+    /// Starts with the name of the kind.
+    in property <string> text;
+    in property <bool> has-draft;
+    /// Something was already cut from the clip.
+    in property <bool> was-cut;
+    in property <length> font-size: Theme.font-small;
+    property <bool> has-remark: root.has-draft || root.was-cut;
 
-    icon: ClipKinds.icon(root.kind);
-    text: ClipKinds.name(root.kind);
-    foreground: Theme.kind-on-picture(root.kind);
+    spacing: 6px;
+    VerticalLayout {
+        alignment: center;
+        Image {
+            source: ClipKinds.icon(root.kind);
+            colorize: Theme.clip-kind(root.kind);
+            width: 14px;
+            height: 14px;
+        }
+    }
+    HorizontalLayout {
+        // As wide as the spaces in the text.
+        spacing: 3px;
+        Text {
+            text: root.text;
+            color: Theme.text-muted;
+            font-size: root.font-size;
+            vertical-alignment: center;
+            horizontal-stretch: root.has-remark ? 0 : 1;
+            overflow: elide;
+        }
+        if root.has-remark: Text {
+            text: "· " + (root.has-draft ? Texts.get("clips.draft") : Texts.get("clips.was_cut"));
+            color: root.has-draft ? Theme.accent-text : Theme.text-muted;
+            font-size: root.font-size;
+            font-weight: root.has-draft ? 600 : 400;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
 }

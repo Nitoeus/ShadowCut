@@ -1,0 +1,105 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { HotkeyId, SettingsState } from "../state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { KeyLabel } from "layout.slint";
+import { Group, PartTitle, SettingLine } from "setting_line.slint";
+
+/// Shows the key of an action, and waits for a new one when asked to.
+component HotkeyLine inherits SettingLine {
+    in property <HotkeyId> id;
+    in property <string> hotkey;
+    property <bool> waiting: SettingsState.waiting == root.id;
+
+    VerticalLayout {
+        alignment: center;
+        KeyLabel {
+            text: root.waiting ? Texts.get("settings.hotkey_press") : root.hotkey == "" ? Texts.get("settings.hotkey_none") : root.hotkey;
+            highlighted: root.waiting;
+        }
+    }
+    AppButton {
+        enabled: SettingsState.waiting == HotkeyId.none;
+        text: Texts.get("settings.hotkey_change");
+        label: root.title + ": " + self.text;
+        clicked => { SettingsState.change-hotkey(root.id); }
+    }
+    AppButton {
+        enabled: SettingsState.waiting == HotkeyId.none && root.hotkey != "";
+        kind: ButtonKind.quiet;
+        icon: @image-url("../icons/close.svg");
+        label: root.title + ": " + Texts.get("audio.remove");
+        hint: Texts.get("audio.remove");
+        clicked => { SettingsState.clear-hotkey(root.id); }
+    }
+}
+
+/// All keys for talking next to each other, because any of them works.
+export component TalkKeysLine inherits SettingLine {
+    property <bool> waiting: SettingsState.waiting == HotkeyId.microphone;
+
+    hint: Texts.get("audio.microphone_key_hint");
+    VerticalLayout {
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-xs;
+        for key[i] in SettingsState.talk-keys: HorizontalLayout {
+            alignment: end;
+            spacing: Theme.space-s;
+            VerticalLayout {
+                alignment: center;
+                KeyLabel { text: key; }
+            }
+            AppButton {
+                enabled: SettingsState.waiting == HotkeyId.none;
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/close.svg");
+                label: key + ": " + Texts.get("audio.remove");
+                hint: Texts.get("audio.remove");
+                clicked => { SettingsState.remove-talk-key(i); }
+            }
+        }
+        HorizontalLayout {
+            height: Theme.control-height;
+            alignment: end;
+            if root.waiting: VerticalLayout {
+                alignment: center;
+                KeyLabel {
+                    text: Texts.get("settings.hotkey_press");
+                    highlighted: true;
+                }
+            }
+            if !root.waiting: AppButton {
+                enabled: SettingsState.waiting == HotkeyId.none;
+                icon: @image-url("../icons/add.svg");
+                text: Texts.get("settings.hotkey_add");
+                label: root.title + ": " + self.text;
+                clicked => { SettingsState.change-hotkey(HotkeyId.microphone); }
+            }
+        }
+    }
+}
+
+export component KeySettings inherits VerticalLayout {
+    alignment: start;
+    PartTitle { text: Texts.get("settings.hotkeys_title"); }
+    Group {
+        HotkeyLine {
+            title: Texts.get("settings.hotkey_record");
+            id: HotkeyId.record;
+            hotkey: SettingsState.record-hotkey;
+        }
+        HotkeyLine {
+            title: Texts.get("settings.hotkey_replay");
+            id: HotkeyId.replay;
+            hotkey: SettingsState.replay-hotkey;
+        }
+        HotkeyLine {
+            title: Texts.get("settings.hotkey_mark");
+            hint: Texts.get("settings.hotkey_mark_hint");
+            id: HotkeyId.mark;
+            hotkey: SettingsState.mark-hotkey;
+        }
+        TalkKeysLine { title: Texts.get("settings.hotkey_microphone"); }
+    }
+}

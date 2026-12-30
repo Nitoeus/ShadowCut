@@ -106,7 +106,7 @@ impl Service {
 
     pub fn shut_down(&self) {
         self.0.is_running.store(false, Ordering::Relaxed);
-        self.0.controller.shut_down();
+        self.0.controller.suspend();
     }
 
     pub fn answer(&self, request: Request) -> Response {
@@ -127,6 +127,10 @@ impl Service {
             Request::StartRecording => controller.start_recording().map(|()| Response::Done)?,
             Request::StopRecording => controller.stop_recording().map(|()| Response::Done)?,
             Request::SaveReplay => controller.save_replay().map(|()| Response::Done)?,
+            Request::Mark => {
+                controller.mark_moment();
+                Response::Done
+            }
             Request::Displays => Response::Displays(displays()?),
             Request::Microphones => Response::Microphones(microphones()?),
             Request::Apps => Response::Apps(app_names()?),

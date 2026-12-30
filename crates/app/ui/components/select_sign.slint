@@ -13,7 +13,7 @@ export component SelectSign inherits Rectangle {
     width: 26px;
     height: 26px;
     border-radius: 13px;
-    background: root.selected ? Theme.accent : touch.has-hover ? Theme.badge.with-alpha(1) : Theme.badge;
+    background: root.selected ? Theme.accent : touch.has-hover ? Theme.glass-hover : Theme.glass-button;
     opacity: root.shown ? 1 : 0;
     visible: self.opacity > 0;
     animate opacity, background { duration: Theme.quick; easing: ease-out; }
@@ -26,7 +26,7 @@ export component SelectSign inherits Rectangle {
 
     Image {
         source: @image-url("../icons/check.svg");
-        colorize: root.selected ? Theme.on-accent : Theme.on-badge;
+        colorize: root.selected ? Theme.on-accent : Theme.on-glass;
         width: 18px;
         height: 18px;
     }

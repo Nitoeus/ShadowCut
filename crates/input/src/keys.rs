@@ -5,6 +5,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_SHIFT, VK_XBUTTON1, VK_XBUTTON2,
 };
 
+pub(crate) const LEFT_CTRL: u16 = VK_LCONTROL.0;
+pub(crate) const RIGHT_ALT: u16 = VK_RMENU.0;
+
 /// Tells whether keys are held down, so the logic can be tested without them.
 pub trait KeyState {
     fn is_down(&self, key: u16) -> bool;
@@ -39,11 +42,22 @@ pub(crate) fn is_modifier(key: u16) -> bool {
     .any(|modifier| modifier.0 == key)
 }
 
-/// The modifiers held right now, combined with `key`.
+/// Many keyboards have AltGr in place of the right Alt key, such as Turkish and
+/// German ones. Windows reports that the left Ctrl key is held together with it.
+pub(crate) fn is_alt_gr(keys: &impl KeyState) -> bool {
+    keys.is_down(RIGHT_ALT) && keys.is_down(LEFT_CTRL)
+}
+
+/// The modifiers held right now, combined with `key`. AltGr only counts as Alt.
 pub(crate) fn with_modifiers(keys: &impl KeyState, key: u16) -> Hotkey {
+    let ctrl = if is_alt_gr(keys) {
+        VK_RCONTROL
+    } else {
+        VK_CONTROL
+    };
     Hotkey {
         key,
-        ctrl: keys.is_down(VK_CONTROL.0),
+        ctrl: keys.is_down(ctrl.0),
         alt: keys.is_down(VK_MENU.0),
         shift: keys.is_down(VK_SHIFT.0),
     }
@@ -111,6 +125,9 @@ fn is_navigation_key(key: u16) -> bool {
 pub(crate) mod tests {
     use super::*;
 
+    /// What Windows reports for AltGr.
+    pub const ALT_GR: [u16; 4] = [VK_CONTROL.0, LEFT_CTRL, VK_MENU.0, RIGHT_ALT];
+
     /// Keys that a test holds down.
     #[derive(Default)]
     pub struct Held(pub Vec<u16>);
@@ -138,5 +155,19 @@ pub(crate) mod tests {
         let held = Held(vec![VK_MENU.0, VK_SHIFT.0]);
         let hotkey = with_modifiers(&held, 0x41);
         assert_eq!((hotkey.ctrl, hotkey.alt, hotkey.shift), (false, true, true));
+    }
+
+    #[test]
+    fn alt_gr_is_alt_without_ctrl() {
+        let modifiers = |held: Vec<u16>| {
+            let hotkey = with_modifiers(&Held(held), 0x41);
+            (hotkey.ctrl, hotkey.alt)
+        };
+        assert_eq!(modifiers(ALT_GR.to_vec()), (false, true));
+        // The right Ctrl key is never reported by itself.
+        let with_ctrl = [&ALT_GR[..], &[VK_RCONTROL.0]].concat();
+        assert_eq!(modifiers(with_ctrl), (true, true));
+        let left = vec![VK_CONTROL.0, LEFT_CTRL, VK_MENU.0, VK_LMENU.0];
+        assert_eq!(modifiers(left), (true, true));
     }
 }

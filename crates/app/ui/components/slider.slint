@@ -12,8 +12,7 @@ export component Slider inherits Rectangle {
     in property <bool> active: true;
     in property <string> label;
     in property <color> tint: Theme.accent;
-    /// Larger, for a line of its own.
-    in property <bool> large;
+
     /// Colored from the usual value on, which is somewhere in the middle.
     in property <bool> from-normal;
     /// What the values look like, instead of one color.
@@ -24,9 +23,11 @@ export component Slider inherits Rectangle {
     /// Where the mouse is, from 0 to 1, also without a click.
     callback pointed-at(at: float);
     out property <bool> has-hover: touch.has-hover;
+    out property <bool> has-focus: focus.has-focus;
+    out property <bool> pressed: touch.pressed;
     out property <float> pointed: max(0, min(1, (touch.mouse-x - root.knob / 2) / root.track));
 
-    property <length> knob: root.large ? 14px : 12px;
+    property <length> knob: 14px;
     property <length> track: root.width - root.knob;
     property <float> position: max(0, min(1, root.value / root.maximum));
     property <float> origin: root.from-normal && root.normal >= 0 ? root.normal / root.maximum : 0;
@@ -40,7 +41,7 @@ export component Slider inherits Rectangle {
         root.released();
     }
 
-    height: 16px;
+    height: 20px;
     accessible-role: slider;
     accessible-label: root.label;
     accessible-value: round(root.value * 100);
@@ -55,14 +56,14 @@ export component Slider inherits Rectangle {
     if root.has-scale: Rectangle {
         x: root.knob / 2 - 1px;
         width: root.track + 2px;
-        height: root.large ? 6px : 5px;
+        height: 6px;
         border-radius: self.height / 2;
         background: Theme.control-hover;
     }
     Rectangle {
         x: root.knob / 2;
         width: root.track;
-        height: root.large ? 4px : 3px;
+        height: 4px;
         border-radius: self.height / 2;
         background: root.has-scale ? root.scale : Theme.control-hover;
         if !root.has-scale: Rectangle {
@@ -83,7 +84,7 @@ export component Slider inherits Rectangle {
         width: root.knob;
         height: root.knob;
         border-radius: root.knob / 2;
-        background: !root.active ? Theme.text-muted : root.has-scale ? Theme.text : root.tint;
+        background: !root.active ? Theme.text-muted : Theme.dark || root.has-scale ? Theme.text : root.tint;
         border-width: focus.has-focus ? 2px : 0px;
         border-color: Theme.focus;
     }

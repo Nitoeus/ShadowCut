@@ -18,11 +18,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, TPM_RETURNCMD,
     TrackPopupMenu, WM_CLOSE, WM_DPICHANGED, WM_EXITSIZEMOVE, WM_NCCALCSIZE, WM_NCDESTROY,
     WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE,
-    WM_NCMOUSEMOVE, WM_NCRBUTTONUP, WM_QUERYENDSESSION, WM_SIZE, WM_SYSCOMMAND, WS_THICKFRAME,
+    WM_NCMOUSEMOVE, WM_NCRBUTTONUP, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_SIZE, WM_SYSCOMMAND,
+    WS_THICKFRAME,
 };
 
+use crate::app::in_window;
+use crate::look;
 use crate::title_bar::{self, Part};
 use crate::window_place;
+use crate::windows_look;
 
 /// Tells this subclass apart from others of the same window.
 const SUBCLASS: usize = 1;
@@ -163,6 +167,12 @@ unsafe extern "system" fn handle(
                 title_bar::maximized(is_at(SIZE_MAXIMIZED));
             }
             result
+        }
+        WM_SETTINGCHANGE => {
+            if windows_look::is_meant(lparam) {
+                in_window(look::follow_windows);
+            }
+            forward()
         }
         WM_DPICHANGED => {
             let before = page_size(window);

@@ -1,86 +1,86 @@
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { EditorState } from "../editor_state.slint";
-import { FilesState } from "../files_state.slint";
+import { ViewerState } from "../viewer_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
 import { PreviewVolume } from "preview_volume.slint";
 
-/// The time and the volume on the left, playing in the middle, and what is
-/// selected on the right.
+component TransportButton inherits AppButton {
+    width: 38px;
+    height: 38px;
+    kind: ButtonKind.quiet;
+}
+
+/// The time on the left, playing in the middle, and the sound and size of the
+/// preview on the right. Lies on the page, without a surface of its own.
 export component Transport inherits Rectangle {
     in property <bool> compact;
-    /// What is selected is described next to the preview.
-    in property <bool> has-panel;
-    /// The space left of the buttons that play.
-    property <length> left-room: play.x - Theme.space-m;
-    /// The hint needs enough width for two lines.
-    property <bool> has-hint: !root.compact && root.left-room > 180px;
+    /// The space on both sides of the buttons that play.
+    property <length> room: play.x - Theme.space-m;
 
-    height: 52px;
+    height: 56px;
     vertical-stretch: 0;
-    background: Theme.surface;
-    border-width: 1px;
-    border-color: Theme.line;
-    border-radius: Theme.radius-large;
 
     HorizontalLayout {
-        x: Theme.space-m;
+        x: 6px;
         width: self.preferred-width;
-        spacing: 6px;
+        spacing: 10px;
         Text {
             text: EditorState.time;
             color: Theme.text;
-            font-size: Theme.font-title;
+            font-family: Theme.title-font;
+            font-size: 17px;
             font-weight: 600;
             vertical-alignment: center;
         }
-        if root.left-room > 160px: Text {
+        if root.room > 150px: Text {
             text: "/ " + EditorState.total;
             color: Theme.text-muted;
             font-size: Theme.font-body;
             vertical-alignment: center;
         }
-        PreviewVolume { has-slider: root.left-room > 260px; }
     }
     play := HorizontalLayout {
         x: (root.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         width: self.preferred-width;
-        height: 40px;
-        spacing: root.compact ? Theme.space-xs : Theme.space-m;
+        height: 44px;
+        spacing: root.compact ? 0px : Theme.space-xs;
 
         VerticalLayout {
             alignment: center;
-            AppButton {
-                kind: ButtonKind.quiet;
+            TransportButton {
                 icon: @image-url("../icons/previous.svg");
-                label: Texts.get("files.previous");
-                enabled: FilesState.has-previous;
-                clicked => { FilesState.go(false); }
+                label: Texts.get("editor.previous_cut");
+                clicked => { EditorState.go-to-cut(false); }
             }
         }
         VerticalLayout {
             alignment: center;
-            AppButton {
-                kind: ButtonKind.quiet;
+            TransportButton {
                 icon: @image-url("../icons/back-5.svg");
                 label: Texts.get("editor.back_5");
                 clicked => { EditorState.jump(-5); }
             }
         }
-        AppButton {
-            width: 40px;
-            height: 40px;
-            border-radius: self.height / 2;
-            kind: ButtonKind.primary;
-            icon: EditorState.is-playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play.svg");
-            label: EditorState.is-playing ? Texts.get("editor.pause") : Texts.get("clips.play");
-            clicked => { EditorState.toggle-play(); }
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 6px;
+            // Stands out without the color of the app, which belongs to exporting.
+            AppButton {
+                width: 44px;
+                height: 44px;
+                border-radius: self.height / 2;
+                background: self.has-hover ? Theme.text.mix(Theme.background, 0.85) : Theme.text;
+                icon-color: Theme.background;
+                icon: EditorState.is-playing ? @image-url("../icons/pause.svg") : @image-url("../icons/play.svg");
+                label: EditorState.is-playing ? Texts.get("editor.pause") : Texts.get("clips.play");
+                clicked => { EditorState.toggle-play(); }
+            }
         }
         VerticalLayout {
             alignment: center;
-            AppButton {
-                kind: ButtonKind.quiet;
+            TransportButton {
                 icon: @image-url("../icons/forward-5.svg");
                 label: Texts.get("editor.forward_5");
                 clicked => { EditorState.jump(5); }
@@ -88,40 +88,32 @@ export component Transport inherits Rectangle {
         }
         VerticalLayout {
             alignment: center;
-            AppButton {
-                kind: ButtonKind.quiet;
+            TransportButton {
                 icon: @image-url("../icons/next.svg");
-                label: Texts.get("files.next");
-                enabled: FilesState.has-next;
-                clicked => { FilesState.go(true); }
+                label: Texts.get("editor.next_cut");
+                clicked => { EditorState.go-to-cut(true); }
             }
         }
     }
     HorizontalLayout {
-        x: play.x + play.width + Theme.space-m;
-        width: max(0px, root.width - self.x - Theme.space-s);
-        spacing: Theme.space-s;
-
-        Text {
-            text: !root.has-hint ? "" : EditorState.selected-zoom >= 0 ? Texts.get("editor.zoom_hint")
-                : EditorState.selected-count == 0 ? Texts.get("editor.hint")
-                : root.has-panel ? "" : EditorState.selection-text;
-            color: Theme.text-muted;
-            font-size: Theme.font-small;
-            horizontal-alignment: right;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            min-width: 0px;
-            wrap: word-wrap;
-            overflow: elide;
-        }
+        x: root.width - self.width - 6px;
+        width: self.preferred-width;
+        spacing: root.compact ? 0px : 6px;
+        PreviewVolume { has-slider: root.room > 230px; }
         VerticalLayout {
             alignment: center;
-            AppButton {
-                kind: ButtonKind.quiet;
+            TransportButton {
                 icon: @image-url("../icons/camera.svg");
                 label: Texts.get("editor.save_picture");
                 clicked => { EditorState.save-picture(); }
+            }
+        }
+        if root.room > 160px: VerticalLayout {
+            alignment: center;
+            TransportButton {
+                icon: ViewerState.is-full-screen ? @image-url("../icons/full-screen-off.svg") : @image-url("../icons/full-screen.svg");
+                label: ViewerState.is-full-screen ? Texts.get("viewer.window") : Texts.get("viewer.full_screen");
+                clicked => { ViewerState.toggle-full-screen(); }
             }
         }
     }

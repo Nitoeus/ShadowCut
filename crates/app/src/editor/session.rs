@@ -8,6 +8,7 @@ use shadowcut_editor::{
 use shadowcut_platform::new_picture;
 use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer, Timer, TimerMode};
 
+use super::current_piece::CurrentPiece;
 use super::loading::{self, Requests};
 use super::marks;
 use super::pieces::rounded_volume;
@@ -16,7 +17,7 @@ use super::pointer::{Overlay, Press};
 use super::project::{DraftState, Project};
 use super::settings::stop_typing;
 use super::timeline::{Scene, Timeline};
-use super::view::{View, exact_clock};
+use super::view::View;
 use super::zooms::ChosenZoom;
 use super::{export_panel, in_session, next_id, player_link, with_session};
 use crate::app::App;
@@ -58,6 +59,7 @@ pub struct Session {
     pub(super) selection: Vec<Item>,
     /// Then nothing else is selected.
     pub(super) selected_zoom: Option<ChosenZoom>,
+    pub(super) current: CurrentPiece,
     pub(super) press: Option<Press>,
     pub(super) overlay: Overlay,
     pub(super) copied: Option<Excerpt>,
@@ -75,7 +77,7 @@ pub struct Session {
     /// What was marked during the recordings, as times in the footage.
     marks: Vec<i64>,
     peaks: Vec<Peaks>,
-    timeline: Timeline,
+    pub(super) timeline: Timeline,
     pause: Timer,
     draft_pause: Timer,
     size_pause: Timer,
@@ -102,6 +104,7 @@ impl Session {
             view: View::new(edit.content_end()),
             selection: Vec::new(),
             selected_zoom: None,
+            current: CurrentPiece::default(),
             press: None,
             overlay: Overlay::default(),
             copied: None,
@@ -191,6 +194,7 @@ impl Session {
     pub fn mark_saved(&mut self, app: &App, edit: ClipEdit) {
         self.project.saved = Some(edit);
         self.keep_draft(app);
+        self.show_actions(app);
     }
 
     /// Stores what is not in a file yet, or removes a draft that is not needed
@@ -212,7 +216,11 @@ impl Session {
         let files = paths.enumerate();
         let files = files.map(|(number, path)| (path, footage.is_music(number)));
         let draft = Draft::new(files, edit);
-        match store.save(&draft) {
+        let room = match self.project.draft {
+            DraftState::Unusable => store.set_aside(footage.first_path()),
+            DraftState::None | DraftState::Stored => Ok(()),
+        };
+        match room.and_then(|()| store.save(&draft)) {
             Ok(()) => self.project.draft = DraftState::Stored,
             Err(error) => app
                 .toasts
@@ -279,6 +287,7 @@ impl Session {
         picture: SharedPixelBuffer<Rgb8Pixel>,
     ) {
         self.with_scene(|timeline, scene| timeline.add_thumbnail(app, scene, place, picture));
+        self.show_color_previews(app);
     }
 
     // Playing.
@@ -392,6 +401,8 @@ impl Session {
         // While the mouse holds something, the timeline must not run away.
         if self.press.is_none() && self.view.follow(self.position) {
             self.view_changed(app);
+        } else if self.current.shown != self.current_picture() {
+            self.show(app);
         } else {
             self.show_position(app);
         }
@@ -433,6 +444,7 @@ impl Session {
 
     pub fn gesture_done(&mut self) {
         self.project.history.end_gesture();
+        self.unpin_current();
     }
 
     /// The sound in a place of the list.
@@ -606,6 +618,7 @@ impl Session {
     /// Runs `action` with the timeline and everything it shows.
     fn with_scene<T>(&mut self, action: impl FnOnce(&mut Timeline, &Scene<'_>) -> T) -> T {
         let selected = self.affected();
+        let current = self.current_picture();
         let clips = self.footage().spans();
         action(
             &mut self.timeline,
@@ -617,6 +630,7 @@ impl Session {
                 selected: &selected,
                 chosen: &self.selection,
                 selected_zoom: self.selected_zoom,
+                current,
                 overlay: &self.overlay,
                 solo: self.solo,
                 looks: &self.looks,
@@ -629,6 +643,7 @@ impl Session {
 
     pub(super) fn show(&mut self, app: &App) {
         self.is_looping &= !self.selection.is_empty();
+        self.current.shown = self.current_picture();
         self.show_actions(app);
         self.with_scene(|timeline, scene| timeline.show(app, scene));
         self.show_position(app);
@@ -639,12 +654,12 @@ impl Session {
         let state = app.ui.global::<EditorState>();
         state.set_can_undo(self.project.history.can_undo());
         state.set_can_redo(self.project.history.can_redo());
+        state.set_needs_draft(!self.project.is_saved());
         state.set_can_paste(self.copied.is_some());
         state.set_is_looping(self.is_looping);
         state.set_is_linked(self.is_linked);
         state.set_is_magnetic(self.is_magnetic);
         state.set_selected_count(self.selection.len() as i32);
-        state.set_selection_text(self.describe_selection(app).into());
         let sounds = self.sound_state();
         state.set_has_sounds(!self.affected_sounds().is_empty());
         state.set_piece_volume(sounds.volume);
@@ -653,25 +668,10 @@ impl Session {
         self.show_settings(app);
     }
 
-    fn describe_selection(&self, app: &App) -> String {
-        let texts = app.texts();
-        match self.selection[..] {
-            [] => String::new(),
-            [item] => {
-                let span = self.edit().span_of(item);
-                let length = exact_clock(span.map_or(0, Span::length), 1);
-                texts.with("editor.selected", "length", &length)
-            }
-            _ => {
-                let count = self.selection.len().to_string();
-                texts.with("editor.selected_many", "count", &count)
-            }
-        }
-    }
-
-    fn show_position(&self, app: &App) {
+    fn show_position(&mut self, app: &App) {
         app.ui.global::<EditorState>().set_can_pan(self.can_pan());
         Timeline::show_position(app, &self.view, self.edit().length(), self.position);
+        self.show_color_previews(app);
     }
 }
 

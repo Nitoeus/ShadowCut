@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use shadowcut_i18n::Texts;
 
-use crate::clip_files::{ClipFile, ClipKind, DESKTOP, NO_GAME, moment_in_name};
+use crate::clip_files::{ClipFile, ClipKind, DESKTOP, NO_GAME};
 use crate::clip_library::{Game, game_key};
 use crate::shell::{self, Day};
 use crate::ui::ClipSign;
@@ -13,29 +13,41 @@ const ONE_DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Such as `Replay · Today 21:38 · 150 MB`.
 pub fn details(file: &ClipFile, texts: &Texts) -> String {
-    let mut parts = vec![texts.get(kind_key(file.kind))];
-    parts.extend(day_and_hour(file.modified, texts));
-    parts.push(texts.size(file.size));
-    parts.join(" · ")
-}
-/// The second line of a card. The sign on its picture tells the kind, and the
-/// title of [`card_title`] tells when it was made.
-pub fn card_details(file: &ClipFile, below_day: bool, texts: &Texts) -> String {
-    let size = texts.size(file.size);
-    if !is_named(file) {
-        return size;
-    }
-    let when = if below_day {
-        shell::local_hour(file.modified)
-    } else {
-        day_and_hour(file.modified, texts)
-    };
-    when.map_or_else(|| size.clone(), |when| format!("{when} · {size}"))
+    format!("{} · {}", origin(file, texts), texts.size(file.size))
 }
 
-/// When a clip was made, such as `Today 21:38`.
-pub fn when(file: &ClipFile, texts: &Texts) -> String {
-    day_and_hour(file.modified, texts).unwrap_or_default()
+/// The same for a clip whose day is known, such as `Replay · 21:38 · 150 MB`.
+pub fn details_of_day(file: &ClipFile, texts: &Texts) -> String {
+    let origin = joined(file, shell::local_hour(file.modified), texts);
+    format!("{origin} · {}", texts.size(file.size))
+}
+
+/// How and when a clip was made, such as `Replay · Today 21:38`.
+pub fn origin(file: &ClipFile, texts: &Texts) -> String {
+    joined(file, day_and_hour(file.modified, texts), texts)
+}
+
+fn joined(file: &ClipFile, when: Option<String>, texts: &Texts) -> String {
+    let kind = texts.get(kind_key(file.kind));
+    match when {
+        Some(when) => format!("{kind} · {when}"),
+        None => kind,
+    }
+}
+
+/// What tells a clip apart from others of its game in little room: its own name,
+/// or else when it was made, such as `Today 21:38` or `28 Dec 21:38`.
+pub fn row_title(file: &ClipFile, texts: &Texts) -> String {
+    if is_named(file) {
+        return file.title.clone();
+    }
+    let made = || {
+        let day = shell::day(file.modified)?;
+        let day =
+            recent_day(day, texts).or_else(|| shell::short_day(file.modified, texts.language()))?;
+        Some(format!("{day} {}", shell::local_hour(file.modified)?))
+    };
+    made().unwrap_or_else(|| texts.get(kind_key(file.kind)))
 }
 
 /// Such as `Today 21:38`, or with the date for older ones.
@@ -104,35 +116,40 @@ pub fn game_name<'a>(file: &'a ClipFile, games: &'a [Game]) -> &'a str {
     game.map_or(&file.game, |game| &game.title)
 }
 
-/// The name that the user gave the file, or else its game and the time that is
-/// in the name of the file, such as `Portal 22.12.2026 21:15`.
-pub fn card_title(file: &ClipFile, games: &[Game], texts: &Texts) -> String {
-    if is_named(file) {
-        return file.title.clone();
-    }
-    let game = game_title(game_name(file, games), texts);
-    let name = file.path.file_stem().unwrap_or_default().to_string_lossy();
-    let made = moment_in_name(&name)
-        .and_then(|(day, hour)| shell::local_moment(day, hour))
-        .or_else(|| shell::local_time(file.modified));
-    made.map_or_else(|| game.clone(), |made| format!("{game} {made}"))
+/// What the window may show of a clip and its file does not tell: the title of
+/// its game, and in every form when it was made. The search looks here as well.
+pub fn searched(file: &ClipFile, games: &[Game], texts: &Texts) -> String {
+    let parts = [
+        Some(game_title(game_name(file, games), texts)),
+        shell::local_time(file.modified),
+        shell::local_date(file.modified, texts.language()),
+        shell::short_day(file.modified, texts.language()),
+        shell::day(file.modified).map(|day| day_name(day, file, texts)),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 
-/// The name that the user gave the file, or else what it shows. Within a game,
-/// its name would be the same on every line.
-pub fn clip_title(file: &ClipFile, games: &[Game], in_game: bool, texts: &Texts) -> String {
+/// The name that the user gave the file, or else that of its game.
+pub fn clip_title(file: &ClipFile, games: &[Game], texts: &Texts) -> String {
     if is_named(file) {
         file.title.clone()
-    } else if in_game {
-        texts.get(kind_key(file.kind))
     } else {
         game_title(game_name(file, games), texts)
     }
 }
 
+/// Such as `Yesterday` or `Monday, December 28`.
 pub fn day_name(day: Day, file: &ClipFile, texts: &Texts) -> String {
+    let this_year = shell::day(SystemTime::now()).is_some_and(|(year, ..)| year == day.0);
+    let without_year = || {
+        let (weekday, day) =
+            shell::weekday_and_day(file.modified, texts.language()).filter(|_| this_year)?;
+        let names = [("weekday", weekday.as_str()), ("day", day.as_str())];
+        Some(texts.with_all("clips.day", &names))
+    };
     recent_day(day, texts)
-        .or_else(|| shell::local_date(file.modified))
+        .or_else(without_year)
+        .or_else(|| shell::local_date(file.modified, texts.language()))
         .unwrap_or_default()
 }
 
@@ -152,25 +169,78 @@ fn recent_day(day: Day, texts: &Texts) -> Option<String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn cards_tell_clips_apart() {
-        let texts = Texts::new(shadowcut_i18n::Language::Turkish);
-        let clip = |title: &str, path: &str| ClipFile {
-            path: path.into(),
+    fn clip(title: &str, modified: SystemTime) -> ClipFile {
+        ClipFile {
+            path: "clip.mp4".into(),
             game: "Portal".to_owned(),
             title: title.to_owned(),
             kind: ClipKind::Replay,
-            modified: SystemTime::now(),
+            modified,
             size: 1_000_000,
-        };
-        let made = shell::local_moment((2026, 12, 22), (21, 15)).unwrap();
-        let plain = clip("Portal", "Portal 2026-12-22 21.15.04 Replay.mp4");
-        assert_eq!(card_title(&plain, &[], &texts), format!("Portal {made}"));
-        assert_eq!(card_details(&plain, true, &texts), texts.size(1_000_000));
+        }
+    }
 
-        let named = clip("The cake", "The cake 2026-12-22 21.15.04 Replay.mp4");
-        assert_eq!(card_title(&named, &[], &texts), "The cake");
-        assert!(card_details(&named, false, &texts).starts_with("Bugün "));
+    #[test]
+    fn cards_tell_clips_apart() {
+        let texts = Texts::new(shadowcut_i18n::Language::Turkish);
+        let now = SystemTime::now();
+        let hour = shell::local_hour(now).unwrap();
+        let plain = clip("Portal", now);
+        assert_eq!(clip_title(&plain, &[], &texts), "Portal");
+        let details = details_of_day(&plain, &texts);
+        assert_eq!(details, format!("Tekrar · {hour} · 1 MB"));
+        assert_eq!(origin(&plain, &texts), format!("Tekrar · Bugün {hour}"));
+
+        let named = clip("The cake", now);
+        assert_eq!(clip_title(&named, &[], &texts), "The cake");
+    }
+
+    #[test]
+    fn rows_have_a_name_or_a_time() {
+        let texts = Texts::new(shadowcut_i18n::Language::Turkish);
+        let now = SystemTime::now();
+        assert_eq!(row_title(&clip("The cake", now), &texts), "The cake");
+        assert!(row_title(&clip("Portal", now), &texts).starts_with("Bugün "));
+        let old = now - 400 * ONE_DAY;
+        let title = row_title(&clip("Portal", old), &texts);
+        assert!(title.ends_with(&shell::local_hour(old).unwrap()));
+    }
+
+    #[test]
+    fn only_other_years_are_named() {
+        let texts = Texts::new(shadowcut_i18n::Language::English);
+        let name = |time| day_name(shell::day(time).unwrap(), &clip("", time), &texts);
+        let now = SystemTime::now();
+        assert_eq!(name(now), "Today");
+        let old = now - 400 * ONE_DAY;
+        assert_eq!(name(old), shell::local_date(old, texts.language()).unwrap());
+        let (year, month, _) = shell::day(now).unwrap();
+        // Half a year ago may be the last one.
+        if month > 6 {
+            let name = name(now - 100 * ONE_DAY);
+            assert!(!name.contains(&year.to_string()) && name.contains(", "));
+        }
+    }
+
+    #[test]
+    fn every_time_that_is_shown_can_be_searched() {
+        for language in shadowcut_i18n::Language::ALL {
+            let texts = Texts::new(language);
+            for age in [0, 1, 10, 400] {
+                let clip = clip("Portal", SystemTime::now() - age * ONE_DAY);
+                let day = shell::day(clip.modified).unwrap();
+                let shown = [
+                    clip_title(&clip, &[], &texts),
+                    row_title(&clip, &texts),
+                    day_and_hour(clip.modified, &texts).unwrap(),
+                    day_name(day, &clip, &texts),
+                ];
+                let searched = searched(&clip, &[], &texts);
+                for word in shown.iter().flat_map(|text| text.split_whitespace()) {
+                    assert!(searched.contains(word), "{word} is not in {searched}");
+                }
+            }
+        }
     }
 
     #[test]

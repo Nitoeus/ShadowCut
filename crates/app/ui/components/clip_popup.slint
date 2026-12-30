@@ -18,13 +18,13 @@ export component ClipPopup inherits Floating {
         spacing: Theme.space-s;
         ClipPicture {
             height: (root.width - 2 * Theme.space-s) * 9 / 16;
+            border-radius: Theme.radius;
             source: root.is-live ? LivePreview.picture : FilesState.peek-picture;
             icon: @image-url("../icons/clips.svg");
         }
         VerticalLayout {
-            padding-left: Theme.space-xs;
-            padding-right: Theme.space-xs;
-            padding-bottom: Theme.space-xs;
+            padding: Theme.space-xs;
+            padding-top: 0px;
             Text {
                 text: FilesState.peek-title;
                 color: Theme.text;

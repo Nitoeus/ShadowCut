@@ -3,14 +3,13 @@ import { Texts } from "../texts.slint";
 import { AppState, ClipsState, Page } from "../state.slint";
 import { ExportOptions } from "../components/export_options.slint";
 import { AddClipState, EditorState, ExportState } from "../editor_state.slint";
+import { ViewerState } from "../viewer_state.slint";
 import { ClipPopup } from "../components/clip_popup.slint";
 import { EditorHeader } from "../components/editor_header.slint";
 import { AppButton, ButtonKind } from "../components/button.slint";
 import { Card, IconBadge } from "../components/layout.slint";
 import { ShortcutsDialog } from "../components/shortcuts.slint";
-
-import { Timeline } from "../components/timeline.slint";
-import { TimelineTools } from "../components/timeline_tools.slint";
+import { TimelinePanel } from "../components/timeline_panel.slint";
 import { Transport } from "../components/transport.slint";
 import { MenuKind, OpenMenu } from "../components/menu.slint";
 import { ClipDrag } from "../clip_drag_state.slint";
@@ -24,15 +23,65 @@ import { LookState } from "../look_state.slint";
 import { Linger } from "../components/transition.slint";
 import { AddClipDialog } from "../components/add_clip.slint";
 
+/// Leads to the clips while none is open.
+component NoClip inherits Rectangle {
+    Card {
+        width: min(440px, parent.width - 2 * Theme.space-xl);
+        height: body.preferred-height + 2 * Theme.space-xl;
+        body := VerticalLayout {
+            spacing: Theme.space-m;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                IconBadge {
+                    icon: @image-url("../icons/scissors.svg");
+                    tint: Theme.accent-soft;
+                    foreground: Theme.accent-text;
+                    size: 48px;
+                    icon-size: 22px;
+                }
+            }
+            Text {
+                text: Texts.get("editor.empty");
+                color: Theme.text;
+                font-family: Theme.title-font;
+                font-size: Theme.font-heading;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: Texts.get("editor.empty_hint");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: center;
+                padding-top: Theme.space-xs;
+                AppButton {
+                    kind: ButtonKind.primary;
+                    icon: @image-url("../icons/clips.svg");
+                    text: Texts.get("editor.pick_clip");
+                    clicked => { AppState.open(Page.clips); }
+                }
+            }
+        }
+    }
+}
+
 export component EditorPage inherits Rectangle {
     property <bool> compact: root.width < 720px;
+    /// Only the video and what plays it are left.
+    property <bool> is-full: ViewerState.is-full-screen && EditorState.has-clip;
     property <bool> shows-keys;
-    property <length> files-width: LookState.files-width <= 0px ? min(270px, root.width * 0.27)
+    property <bool> has-files: FilesState.visible && !root.compact && !root.is-full;
+    property <length> files-width: LookState.files-width <= 0px ? min(232px, root.width * 0.27)
         : max(190px, min(520px, root.width * (root.has-properties ? 0.33 : 0.5), LookState.files-width));
     property <bool> fits-properties: root.width >= (FilesState.visible ? 900px : 720px);
-    property <bool> has-properties: root.fits-properties && LookState.shows-properties;
+    property <bool> has-properties: root.fits-properties && LookState.shows-properties && !root.is-full;
     // The preview keeps some room.
-    property <length> properties-width: max(230px, min(LookState.properties-width <= 0px ? 310px : LookState.properties-width,
+    property <length> properties-width: max(260px, min(LookState.properties-width <= 0px ? 300px : LookState.properties-width,
         460px, root.width - (FilesState.visible ? root.files-width : 0px) - 420px));
     property <int> typing-ended: EditorState.typing-ended;
     property <bool> has-dialog: OpenMenu.kind != MenuKind.none || ClipMenuState.question != ClipQuestion.none || ExportState.options-visible || AddClipState.visible || root.shows-keys;
@@ -116,6 +165,8 @@ export component EditorPage inherits Rectangle {
                 ClipMenuState.ask-delete-marked();
             } else if (event.text == Key.Delete || event.text == Key.Backspace) {
                 EditorState.delete-selection();
+            } else if (event.text == Key.Escape && root.is-full) {
+                ViewerState.toggle-full-screen();
             } else if (event.text == Key.Escape) {
                 EditorState.clear-selection();
             } else if (event.text == Key.LeftArrow) {
@@ -152,6 +203,8 @@ export component EditorPage inherits Rectangle {
                 EditorState.add-zoom();
             } else if (event.text == "p" || event.text == "P") {
                 EditorState.save-picture();
+            } else if (event.text == "f" || event.text == "F") {
+                ViewerState.toggle-full-screen();
             } else if (event.text == "?" || event.text == Key.F1) {
                 root.shows-keys = true;
             } else {
@@ -161,22 +214,24 @@ export component EditorPage inherits Rectangle {
         }
 
         if EditorState.has-clip: VerticalLayout {
-            EditorHeader {
+            if !root.is-full: EditorHeader {
                 compact: root.compact;
                 fits-properties: root.fits-properties;
                 show-keys => { root.shows-keys = true; }
             }
             VerticalLayout {
-                padding: Theme.space-m;
+                padding-left: root.is-full ? 0px : Theme.space-m;
+                padding-right: self.padding-left;
+                padding-bottom: self.padding-left;
 
                 HorizontalLayout {
                     vertical-stretch: 1;
-                    if FilesState.visible && !root.compact: FilesPanel {
+                    if root.has-files: FilesPanel {
                         width: root.files-width;
                     }
-                    if FilesState.visible && !root.compact: Splitter {
+                    if root.has-files: Splitter {
                         is-upright: true;
-                        width: Theme.space-s;
+                        width: Theme.space-m;
                         pulled(distance) => { LookState.files-width = root.files-width + distance; }
                         released => { LookState.changed(); }
                         reset => {
@@ -186,19 +241,21 @@ export component EditorPage inherits Rectangle {
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
-                        spacing: Theme.space-s;
                         Preview {
                             vertical-stretch: 1;
                             min-height: 80px;
+                            border-radius: root.is-full ? 0px : Theme.radius-large;
                         }
-                        Transport {
-                            compact: root.compact;
-                            has-panel: root.has-properties;
+                        HorizontalLayout {
+                            // The other pads around it are gone then.
+                            padding-left: root.is-full ? Theme.space-l : 0px;
+                            padding-right: self.padding-left;
+                            Transport { compact: root.compact; }
                         }
                     }
                     if root.has-properties: Splitter {
                         is-upright: true;
-                        width: Theme.space-s;
+                        width: Theme.space-m;
                         pulled(distance) => { LookState.properties-width = root.properties-width - distance; }
                         released => { LookState.changed(); }
                         reset => {
@@ -210,106 +267,23 @@ export component EditorPage inherits Rectangle {
                         width: root.properties-width;
                     }
                 }
-                Splitter {
-                    height: Theme.space-s;
-                    pulled(distance) => { LookState.timeline-height = max(1px, timeline.height - distance); }
-                    released => { LookState.changed(); }
-                    reset => {
-                        LookState.timeline-height = 0px;
-                        LookState.changed();
-                    }
-                }
-                Rectangle {
-                    property <length> top: self.absolute-position.y;
-                    init => { ClipDrag.timeline-y = self.top; }
-                    changed top => { ClipDrag.timeline-y = self.top; }
-
-                    vertical-stretch: 0;
-                    background: Theme.surface;
-                    border-width: 1px;
-                    border-color: Theme.line;
-                    border-radius: Theme.radius-large;
-                    VerticalLayout {
-                        padding: Theme.space-m;
-                        padding-top: Theme.space-s;
-                        padding-bottom: Theme.space-s;
-                        spacing: Theme.space-s;
-                        TimelineTools { has-sliders: !root.has-properties; }
-                        timeline := Timeline {
-                            vertical-stretch: 0;
-                            height: LookState.timeline-height <= 0px ? min(self.natural-height, root.height * 0.45)
-                                : min(self.largest-height, max(root.height * 0.45, root.height - 380px), max(110px, LookState.timeline-height));
-                            labels-width: root.compact ? 156px : 210px;
-                        }
-                    }
-                    if ClipDrag.in-editor: Rectangle {
-                        border-radius: Theme.radius-large;
-                        background: ClipDrag.over-timeline ? Theme.accent.with-alpha(0.9) : Theme.surface.with-alpha(0.85);
-                        animate background { duration: Theme.quick; }
-                        Text {
-                            text: Texts.get("files.drop");
-                            color: ClipDrag.over-timeline ? Theme.on-accent : Theme.text;
-                            font-size: Theme.font-title;
-                            font-weight: 600;
-                        }
-                    }
+                if !root.is-full: TimelinePanel {
+                    page-height: root.height;
+                    compact: root.compact;
+                    has-sliders: !root.has-properties;
                 }
             }
         }
-        if !EditorState.has-clip: Rectangle {
-            Card {
-                width: min(440px, parent.width - 2 * Theme.space-xl);
-                height: empty-body.preferred-height + 2 * Theme.space-l;
-                empty-body := VerticalLayout {
-                    spacing: Theme.space-m;
-                    alignment: center;
-                    HorizontalLayout {
-                        alignment: center;
-                        IconBadge {
-                            icon: @image-url("../icons/scissors.svg");
-                            tint: Theme.accent-soft;
-                            foreground: Theme.accent-text;
-                            size: 48px;
-                            icon-size: 22px;
-                        }
-                    }
-                    Text {
-                        text: Texts.get("editor.empty");
-                        color: Theme.text;
-                        font-size: Theme.font-heading;
-                        font-weight: 600;
-                        horizontal-alignment: center;
-                    }
-                    Text {
-                        text: Texts.get("editor.empty_hint");
-                        color: Theme.text-muted;
-                        font-size: Theme.font-body;
-                        horizontal-alignment: center;
-                        wrap: word-wrap;
-                    }
-                    HorizontalLayout {
-                        alignment: center;
-                        padding-top: Theme.space-xs;
-                        AppButton {
-                            kind: ButtonKind.primary;
-                            icon: @image-url("../icons/clips.svg");
-                            text: Texts.get("editor.pick_clip");
-                            clicked => { AppState.open(Page.clips); }
-                        }
-                    }
-                }
-            }
-        }
+        if !EditorState.has-clip: NoClip { }
     }
 
-    if FilesState.peeked >= 0 && FilesState.visible && !root.compact && !root.has-dialog: ClipPopup {
+    if FilesState.peeked >= 0 && root.has-files && !root.has-dialog: ClipPopup {
         x: min(root.width - self.width - Theme.space-l, ClipDrag.files-x - root.absolute-position.x + ClipDrag.files-width + Theme.space-l);
         y: max(Theme.space-l, min(root.height - self.height - Theme.space-l, FilesState.peek-y - root.absolute-position.y - self.height / 2));
         width: min(400px, root.width * 0.5);
     }
     keys-linger := Linger { wanted: root.shows-keys; }
     add-linger := Linger { wanted: AddClipState.visible; }
-
     options-linger := Linger { wanted: ExportState.options-visible; }
 
     if keys-linger.present: ShortcutsDialog {
@@ -318,5 +292,4 @@ export component EditorPage inherits Rectangle {
     }
     if add-linger.present: AddClipDialog { closing: !add-linger.wanted; }
     if options-linger.present: ExportOptions { closing: !options-linger.wanted; }
-
 }

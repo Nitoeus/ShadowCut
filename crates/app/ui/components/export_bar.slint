@@ -8,9 +8,9 @@ import { Dialog } from "dialog.slint";
 export component ExportBar inherits Rectangle {
     property <bool> compact: root.width < 720px;
 
-    height: 44px;
+    height: 48px;
     vertical-stretch: 0;
-    background: Theme.chrome;
+    background: Theme.surface;
 
     HorizontalLayout {
         padding-left: Theme.space-l;
@@ -29,8 +29,8 @@ export component ExportBar inherits Rectangle {
             alignment: center;
             horizontal-stretch: 1;
             Rectangle {
-                height: 6px;
-                border-radius: 3px;
+                height: 4px;
+                border-radius: 2px;
                 background: Theme.control;
                 accessible-role: progress-indicator;
                 accessible-label: ExportQueue.title;
@@ -38,7 +38,7 @@ export component ExportBar inherits Rectangle {
                 Rectangle {
                     x: 0;
                     width: parent.width * ExportQueue.progress;
-                    border-radius: 3px;
+                    border-radius: 2px;
                     background: Theme.accent;
                 }
             }
@@ -86,7 +86,7 @@ export component CloseDialog inherits Dialog {
     title: Texts.get("editor.leave_confirm");
 
     Text {
-        text: Texts.get("editor.leave_hint");
+        text: Texts.get("editor.leave_hint") + (ExportQueue.closes-when-done ? " " + Texts.get("settings.quit_waits") : "");
         color: Theme.text-muted;
         font-size: Theme.font-body;
         wrap: word-wrap;

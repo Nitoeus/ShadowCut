@@ -1,3 +1,4 @@
+import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { Texts } from "texts.slint";
 import { AppState, ClipsState, Page, SettingsState, Toast } from "state.slint";
@@ -42,7 +43,16 @@ export component MainWindow inherits Window {
     default-font-family: Theme.font;
     default-font-size: Theme.font-body;
 
-    init => { AppState.window-height = self.height; }
+    // The scroll bars are not part of the theme.
+    property <bool> dark: Theme.dark;
+    function color-scroll-bars() {
+        Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    init => {
+        AppState.window-height = self.height;
+        root.color-scroll-bars();
+    }
+    changed dark => { root.color-scroll-bars(); }
     changed height => { AppState.window-height = self.height; }
 
     // The button below the mouse may be gone without telling.
@@ -67,7 +77,6 @@ export component MainWindow inherits Window {
         // Clips need the whole height. Their pages have a top line of their own.
         if AppState.page != Page.viewer && (AppState.page != Page.editor || !EditorState.has-clip): TopBar {
             name: root.name;
-            compact: root.width < 780px;
         }
         Rectangle {
             vertical-stretch: 1;

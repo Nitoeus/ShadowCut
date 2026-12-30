@@ -50,6 +50,8 @@ pub struct ShownPicture {
     pub source: i64,
     /// Where its clip starts in the footage.
     pub clip: i64,
+    /// Floats above the others while the mouse moves it.
+    pub is_lifted: bool,
 }
 
 impl Scale {
@@ -146,7 +148,7 @@ impl Tiles {
         let left = scale.position(picture.span.start) + GAP / 2.0;
         let right = scale.position(picture.span.end) - GAP / 2.0;
         let arranged = picture.tiles(scale).filter_map(|(time, covered)| {
-            let image = self.nearest(time)?;
+            let image = &self.nearest(time)?.1.image;
             let size = image.size();
             // Until the right size is known, another one is stretched.
             let pixels = size.height as f32 / scale.tile_height;
@@ -160,16 +162,23 @@ impl Tiles {
                 clip_x: ((start - tile) * pixels) as i32,
                 clip_width: (((end - start) * pixels).round() as i32).max(1),
                 picture: image.clone(),
+                lifted: picture.is_lifted,
             })
         });
         arranged.collect()
     }
 
-    /// The picture for a time. An older one fills the place until it is known.
-    fn nearest(&self, time: i64) -> Option<&Image> {
+    /// The picture for a time of the footage, with its own time and height.
+    pub fn closest(&self, time: i64) -> Option<((i64, u32), &Image)> {
+        let (time, tile) = self.nearest(time)?;
+        Some(((time, tile.wanted_height), &tile.image))
+    }
+
+    /// The tile for a time. An older one fills the place until it is known.
+    fn nearest(&self, time: i64) -> Option<(i64, &Tile)> {
         let before = self.pictures.range(..=time).next_back();
         let after = self.pictures.range(time..).next();
-        before.or(after).map(|(_, tile)| &tile.image)
+        before.or(after).map(|(&time, tile)| (time, tile))
     }
 }
 
@@ -194,6 +203,7 @@ mod tests {
             span: Span { start, end },
             source,
             clip,
+            is_lifted: false,
         }
     }
 

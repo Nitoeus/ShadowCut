@@ -203,7 +203,7 @@ component GameMenu inherits MenuLayer {
             MenuItem {
                 icon: @image-url("../icons/check.svg");
                 text: Texts.get("clips.select");
-                keys: "Ctrl + Space";
+                keys: "Ctrl + " + Texts.get("key.space");
                 clicked => { ClipsState.select-folder(ClipMenuState.game); }
             }
             MenuSpace { }

@@ -1,0 +1,84 @@
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ClipsState } from "../state.slint";
+import { LivePreview, LookState } from "../look_state.slint";
+import { ClipSweep } from "../clip_sweep_state.slint";
+import { ClipCard, ClipCards } from "clip_card.slint";
+
+/// Clips next to each other. The first clip of each day has its name above.
+export component ClipGrid inherits ListView {
+    in property <length> side;
+    callback moved-on();
+
+    /// Between the pictures are also the margins of both cards.
+    property <length> gap: 18px - 2 * ClipCards.margin;
+    /// The pictures line up with the rest of the page, not the space around them.
+    property <length> inner: root.visible-width - 2 * root.side + 2 * ClipCards.margin;
+    property <length> least-width: LookState.card-size == 0 ? 216px : LookState.card-size == 1 ? 288px : 392px;
+    property <int> columns: max(root.inner < 420px ? 1 : 2, floor((root.inner + root.gap) / (root.least-width + root.gap)));
+    property <length> card-width: (root.inner - (root.columns - 1) * root.gap) / root.columns;
+    /// What the user opened. It starts with its first clip.
+    property <string> folder: ClipsState.game + (ClipsState.only-favourites ? "*" : "");
+    property <length> last-y;
+    /// How far the mouse is from the edges while it selects.
+    property <length> above: ClipSweep.to-y - root.absolute-position.y;
+    property <length> below: root.height - root.above;
+
+    out property <bool> pulls: ClipSweep.active && ClipSweep.height > 6px && (root.above < 24px || root.below < 24px);
+
+    public function pull() {
+        root.content-y = min(0px, max(min(0px, root.visible-height - root.content-height), root.content-y + (root.above < 24px ? 9px : -9px)));
+    }
+
+    function tell-visible() {
+        if (ClipsState.lines.length > 0 && root.content-height > 0px) {
+            ClipsState.scrolled(floor(-root.content-y / root.content-height * ClipsState.lines.length), ceil(root.visible-height / root.content-height * ClipsState.lines.length) + 1);
+        }
+    }
+
+    init => {
+        ClipsState.fit(root.columns);
+        ClipsState.scrolled(0, 0);
+    }
+    changed columns => { ClipsState.fit(root.columns); }
+    changed visible-height => { root.tell-visible(); }
+    changed content-height => { root.tell-visible(); }
+    changed folder => { root.content-y = 0px; }
+    // The card may be gone without telling.
+    changed content-y => {
+        LivePreview.stop();
+        ClipSweep.scrolled(root.content-y - root.last-y);
+        root.last-y = root.content-y;
+        root.tell-visible();
+        root.moved-on();
+    }
+
+    for line in ClipsState.lines: row := Rectangle {
+        property <length> heading-height: line.has-heading ? 26px : 0px;
+
+        height: self.heading-height + ClipCards.height(root.card-width) + root.gap;
+        for clip[i] in line.clips: Rectangle {
+            x: root.side - ClipCards.margin + i * (root.card-width + root.gap);
+            width: root.card-width;
+            if clip.heading != "": Text {
+                x: ClipCards.margin;
+                y: 0;
+                width: parent.width - 2 * ClipCards.margin;
+                height: 26px;
+                text: clip.heading;
+                color: Theme.text-muted;
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            ClipCard {
+                x: 0;
+                y: row.heading-height;
+                width: parent.width;
+                selectable: true;
+                file: clip;
+            }
+        }
+    }
+}

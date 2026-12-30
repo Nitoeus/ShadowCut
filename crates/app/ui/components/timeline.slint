@@ -1,132 +1,15 @@
-import { MenuKind, OpenMenu } from "menu.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { ClipsState } from "../state.slint";
-import { EditorState, Pointer } from "../editor_state.slint";
+import { EditorState } from "../editor_state.slint";
 import { ClipMap } from "clip_map.slint";
 import { MarkSign } from "mark_sign.slint";
-import { PieceBody, PieceFrame, PieceSpace, PieceTitle } from "piece.slint";
+import { PieceFrame, PieceTitle } from "piece.slint";
+import { PieceArea } from "piece_area.slint";
 import { SoundLabel } from "sound_label.slint";
+import { Playhead, PictureRow, Ruler, SoundTrack } from "timeline_lanes.slint";
+import { Rows } from "timeline_rows.slint";
 import { ZoomBar } from "zoom_bar.slint";
-
-global Rows {
-    out property <length> ruler: 22px;
-    /// The names of the pieces, above their pictures.
-    out property <length> title: 18px;
-    out property <length> video: root.title + EditorState.picture-height;
-    out property <length> sound: EditorState.waveform-height + 8px;
-    out property <length> gap: 4px;
-    out property <length> first-sound: root.ruler + root.video + root.gap;
-    out property <length> distance: root.sound + root.gap;
-
-    public pure function y(sound: int) -> length {
-        return root.first-sound + sound * root.distance;
-    }
-
-    /// The number of the row at a height. The one of the picture is 0.
-    public pure function at(y: length) -> int {
-        return y < root.first-sound ? 0 : floor((y - root.first-sound) / root.distance) + 1;
-    }
-
-    /// Where that row starts.
-    public pure function top(row: int) -> length {
-        return row <= 0 ? root.ruler : root.y(row - 1);
-    }
-}
-
-/// Handles the mouse wheel in the same way everywhere on the timeline.
-component WheelArea inherits TouchArea {
-    scroll-event(event) => {
-        if (event.modifiers.control) {
-            EditorState.zoom(event.delta-y > 0 ? 1.25 : 0.8, self.mouse-x / self.width);
-            return accept;
-        }
-        if (event.modifiers.shift || event.delta-x != 0) {
-            EditorState.scroll(-(event.delta-x + event.delta-y) / self.width);
-            return accept;
-        }
-        return reject;
-    }
-}
-
-/// Grabs, moves and marks pieces in all rows.
-component PieceArea inherits Rectangle {
-    property <bool> dragging;
-    /// The mouse is at an edge of the timeline, which then scrolls by itself.
-    property <int> pull: !root.dragging ? 0
-        : touch.mouse-x < 18px ? -1
-        : touch.mouse-x > root.width - 18px ? 1 : 0;
-
-    function row-at-mouse() -> int {
-        return Rows.at(touch.mouse-y + root.y);
-    }
-
-    function height-in-row() -> float {
-        return (touch.mouse-y + root.y - Rows.top(root.row-at-mouse())) / 1px;
-    }
-
-    function drag() {
-        EditorState.drag(root.row-at-mouse(), touch.mouse-x / root.width);
-    }
-
-    touch := WheelArea {
-        mouse-cursor: EditorState.pointer == Pointer.edge ? ew-resize
-            : EditorState.pointer == Pointer.fade ? pointer : default;
-
-        pointer-event(event) => {
-            EditorState.is-exact = event.modifiers.alt;
-            if (event.kind == PointerEventKind.move) {
-                if (!self.pressed) {
-                    EditorState.hover(root.row-at-mouse(), root.height-in-row(), self.mouse-x / self.width);
-                }
-                return;
-            }
-            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down && !root.dragging) {
-                EditorState.press-right(root.row-at-mouse(), root.height-in-row(), self.mouse-x / self.width);
-                OpenMenu.show(MenuKind.pieces, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, false);
-            }
-            if (event.button != PointerEventButton.left) {
-                return;
-            }
-            if (event.kind == PointerEventKind.down) {
-                root.dragging = false;
-                // Whatever had the keys lets go of them, so Delete is for the pieces.
-                ClipsState.select-none();
-                EditorState.stop-typing();
-                EditorState.typing-ended += 1;
-                EditorState.press(root.row-at-mouse(), root.height-in-row(), self.mouse-x / self.width, event.modifiers.control, event.modifiers.shift);
-            } else {
-                root.dragging = false;
-                EditorState.release();
-            }
-        }
-        moved => {
-            if (!root.dragging && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 6px)) {
-                root.dragging = true;
-            }
-            if (root.dragging) {
-                root.drag();
-            }
-        }
-    }
-    Timer {
-        interval: 40ms;
-        running: root.pull != 0;
-        triggered => {
-            EditorState.scroll(root.pull * 0.02);
-            root.drag();
-        }
-    }
-    if EditorState.is-marking: Rectangle {
-        x: EditorState.marked-start * root.width;
-        width: (EditorState.marked-end - EditorState.marked-start) * root.width;
-        y: min(touch.pressed-y, touch.mouse-y);
-        height: abs(touch.pressed-y - touch.mouse-y);
-        background: Theme.selection;
-        border-radius: 3px;
-    }
-}
 
 /// Marks a time in all rows.
 component TimeLine inherits Rectangle {
@@ -137,7 +20,7 @@ component TimeLine inherits Rectangle {
 
 /// The picture and every sound of the clip below each other.
 export component Timeline inherits Rectangle {
-    in property <length> labels-width: 200px;
+    in property <length> labels-width: 236px;
 
     /// The place where a moved sound would land, or -1.
     property <int> drop-from: -1;
@@ -149,9 +32,10 @@ export component Timeline inherits Rectangle {
     property <bool> is-zoomed: EditorState.view-size < 0.999;
 
     /// What grows along when there is more room.
-    property <length> growing: 52px + EditorState.sounds.length * 34px;
+    property <length> growing: 64px + EditorState.sounds.length * 34px;
+    property <length> map-height: 10px;
     /// With rows of the usual size.
-    out property <length> natural-height: Rows.ruler + Rows.title + EditorState.sounds.length * (Rows.gap + 8px) + root.growing + 14px + Theme.space-xs;
+    out property <length> natural-height: Rows.ruler + EditorState.sounds.length * (Rows.gap + 6px) + root.growing + root.map-height + Theme.space-xs;
     out property <length> largest-height: root.natural-height + 2 * root.growing;
     // A little less, so rounding does not lead to a scroll bar.
     property <float> growth: max(1, min(3, 1 + (root.height - root.natural-height - 1px) / root.growing));
@@ -176,17 +60,30 @@ export component Timeline inherits Rectangle {
 
                 Rectangle {
                     width: root.labels-width;
-                    Text {
+                    HorizontalLayout {
                         // Below each other with the names of the sounds.
-                        x: 2 * Theme.space-l;
+                        x: 25px;
                         y: Rows.ruler;
                         width: parent.width - self.x;
                         height: Rows.video;
-                        vertical-alignment: center;
-                        text: Texts.get("editor.video");
-                        color: Theme.text;
-                        font-size: Theme.font-small;
-                        overflow: elide;
+                        spacing: 9px;
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("../icons/film.svg");
+                                colorize: Theme.text-muted;
+                                width: 16px;
+                                height: 16px;
+                            }
+                        }
+                        Text {
+                            text: Texts.get("editor.video");
+                            color: Theme.text;
+                            font-size: 13px;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
                     }
                     for sound[i] in EditorState.sounds: SoundLabel {
                         x: 0;
@@ -226,103 +123,11 @@ export component Timeline inherits Rectangle {
                         EditorState.resized();
                     }
 
-                    ruler := Rectangle {
-                        y: 0;
-                        height: Rows.ruler;
-                        for tick in EditorState.ticks: Rectangle {
-                            x: tick.position * lanes.width;
-                            width: 1px;
-                            Rectangle {
-                                y: parent.height - 6px;
-                                height: 4px;
-                                background: Theme.text-muted;
-                            }
-                            Text {
-                                x: tick.position > 0.95 ? -self.width - 4px : 4px;
-                                y: 0;
-                                text: tick.label;
-                                color: Theme.text-muted;
-                                font-size: 11px;
-                            }
-                        }
-                        WheelArea {
-                            pointer-event(event) => {
-                                if (event.kind == PointerEventKind.down) {
-                                    EditorState.scrub(self.mouse-x / self.width);
-                                } else if (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
-                                    EditorState.scrub-done();
-                                }
-                            }
-                            moved => { EditorState.scrub(self.mouse-x / self.width); }
-                        }
-                        for mark[i] in EditorState.marks: MarkSign {
-                            x: mark.position * lanes.width - self.width / 2;
-                            y: Rows.ruler - self.height - 1px;
-                            time: mark.label;
-                            clicked => { EditorState.go-to-mark(i); }
-                        }
-                    }
-
-                    Rectangle {
-                        y: Rows.ruler;
-                        height: Rows.video;
-                        background: Theme.control.with-alpha(0.35);
-                        border-radius: 6px;
-                    }
-                    for piece in EditorState.pictures: PieceBody {
-                        y: Rows.ruler;
-                        height: Rows.video;
-                        piece: piece;
-                        tint: Theme.picture;
-                    }
-                    for thumbnail in EditorState.thumbnails: Image {
-                        x: thumbnail.x;
-                        y: Rows.ruler + Rows.title;
-                        width: thumbnail.width;
-                        height: Rows.video - Rows.title;
-                        source: thumbnail.picture;
-                        source-clip-x: thumbnail.clip-x;
-                        source-clip-width: thumbnail.clip-width;
-                        image-fit: fill;
-                    }
-                    for piece in EditorState.pictures: PieceTitle {
-                        y: Rows.ruler;
-                        height: Rows.title - 2px;
-                        piece: piece;
-                    }
-
-                    for sound[i] in EditorState.sounds: Rectangle {
-                        property <color> tint: Theme.sound(sound.kind, sound.brand);
-
+                    Ruler { y: 0; }
+                    PictureRow { y: Rows.ruler; }
+                    for sound[i] in EditorState.sounds: SoundTrack {
                         y: Rows.y(i);
-                        height: Rows.sound;
-                        background: Theme.control.with-alpha(0.35);
-                        border-radius: 6px;
-
-                        for piece in sound.pieces: PieceBody {
-                            y: 0;
-                            height: parent.height;
-                            piece: piece;
-                            tint: parent.tint.with-alpha(sound.silenced ? 0.08 : piece.selected ? 0.4 : 0.2);
-                        }
-                        Image {
-                            width: 100%;
-                            height: EditorState.waveform-height;
-                            y: (parent.height - self.height) / 2;
-                            source: sound.waveform;
-                            colorize: parent.tint;
-                            image-fit: fill;
-                            opacity: sound.silenced ? 0.25 : 1;
-                        }
-                        for piece in sound.pieces: PieceSpace { at: piece.end; }
-                        for piece in sound.pieces: PieceFrame {
-                            y: 0;
-                            height: parent.height;
-                            piece: piece;
-                            has-fades: true;
-                            // One that only follows its picture is brighter instead.
-                            visible: piece.chosen;
-                        }
+                        sound: sound;
                     }
                     // Sounds end with the picture.
                     Rectangle {
@@ -338,7 +143,7 @@ export component Timeline inherits Rectangle {
                         height: root.rows-height - self.y;
                     }
                     for zoom[i] in EditorState.zooms: ZoomBar {
-                        y: Rows.ruler + Rows.video - self.height - 3px;
+                        y: Rows.ruler + Rows.video - self.height - 5px;
                         zoom: zoom;
                         index: i;
                     }
@@ -346,7 +151,18 @@ export component Timeline inherits Rectangle {
                         y: Rows.ruler;
                         height: Rows.video;
                         piece: piece;
-                        visible: piece.selected;
+                        visible: piece.selected || piece.current;
+                    }
+                    Rectangle {
+                        y: Rows.ruler;
+                        height: Rows.video;
+                        for piece in EditorState.pictures: PieceTitle { piece: piece; }
+                    }
+                    for mark[i] in EditorState.marks: MarkSign {
+                        x: mark.position * lanes.width - self.width / 2;
+                        y: Rows.ruler - self.height + 1px;
+                        time: mark.label;
+                        clicked => { EditorState.go-to-mark(i); }
                     }
 
                     TimeLine {
@@ -364,29 +180,15 @@ export component Timeline inherits Rectangle {
                         height: root.rows-height - self.y;
                         background: Theme.guide;
                     }
-                    TimeLine {
-                        at: EditorState.playhead;
-                        width: 11px;
+                    Playhead {
+                        width: 100%;
                         height: root.rows-height;
-                        y: 0;
-                        Rectangle {
-                            y: Rows.ruler - 11px;
-                            width: 11px;
-                            height: 11px;
-                            border-radius: 5.5px;
-                            background: Theme.text;
-                        }
-                        Rectangle {
-                            y: Rows.ruler - 6px;
-                            height: parent.height - self.y;
-                            width: 1px;
-                            background: Theme.text;
-                        }
                     }
                 }
             }
         }
         HorizontalLayout {
+            height: root.map-height;
             padding-left: root.labels-width + Theme.space-m;
             ClipMap { visible: root.is-zoomed; }
         }

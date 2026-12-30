@@ -1,0 +1,60 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipDrag } from "../clip_drag_state.slint";
+import { LookState } from "../look_state.slint";
+import { Splitter } from "splitter.slint";
+import { Timeline } from "timeline.slint";
+import { TimelineTools } from "timeline_tools.slint";
+
+/// The tools and the timeline below the preview. The gap above can be pulled to
+/// make it higher.
+export component TimelinePanel inherits VerticalLayout {
+    in property <length> page-height;
+    in property <bool> compact;
+    /// The settings of what is chosen have no panel.
+    in property <bool> has-sliders;
+
+    vertical-stretch: 0;
+    Splitter {
+        height: 10px;
+        pulled(distance) => { LookState.timeline-height = max(1px, timeline.height - distance); }
+        released => { LookState.changed(); }
+        reset => {
+            LookState.timeline-height = 0px;
+            LookState.changed();
+        }
+    }
+    panel := Rectangle {
+        property <length> top: self.absolute-position.y;
+        init => { ClipDrag.timeline-y = self.top; }
+        changed top => { ClipDrag.timeline-y = self.top; }
+
+        vertical-stretch: 0;
+        background: Theme.surface;
+        border-radius: Theme.radius-large;
+        VerticalLayout {
+            padding: Theme.space-m;
+            padding-top: 9px;
+            padding-bottom: Theme.space-xs;
+            spacing: Theme.space-s;
+            TimelineTools { has-sliders: root.has-sliders; }
+            timeline := Timeline {
+                vertical-stretch: 0;
+                height: LookState.timeline-height <= 0px ? min(self.natural-height, root.page-height * 0.45)
+                    : min(self.largest-height, max(root.page-height * 0.45, root.page-height - 380px), max(110px, LookState.timeline-height));
+                labels-width: root.compact ? 156px : 236px;
+            }
+        }
+        if ClipDrag.in-editor: Rectangle {
+            border-radius: Theme.radius-large;
+            background: ClipDrag.over-timeline ? Theme.accent.with-alpha(0.92) : Theme.raised.with-alpha(0.9);
+            animate background { duration: Theme.quick; }
+            Text {
+                text: Texts.get("files.drop");
+                color: ClipDrag.over-timeline ? Theme.on-accent : Theme.text;
+                font-size: Theme.font-title;
+                font-weight: 600;
+            }
+        }
+    }
+}

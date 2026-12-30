@@ -1,9 +1,10 @@
 import { Theme } from "../theme.slint";
 import { EditorState, PieceView } from "../editor_state.slint";
 
-/// The space between two pieces.
+/// The space between two pieces, and how round they are.
 global Piece {
     out property <length> gap: 4px;
+    out property <length> radius: Theme.radius;
 }
 
 /// Where a piece is on the timeline.
@@ -11,7 +12,7 @@ component Place inherits Rectangle {
     in property <PieceView> piece;
     x: root.piece.start * EditorState.timeline-width + Piece.gap / 2;
     width: max(1px, (root.piece.end - root.piece.start) * EditorState.timeline-width - Piece.gap);
-    border-radius: 5px;
+    border-radius: Piece.radius;
 }
 
 /// The ground of a piece, below its pictures or its waveform.
@@ -25,57 +26,60 @@ export component PieceBody inherits Place {
     accessible-item-selected: root.piece.selected;
 }
 
-/// Tells above the pictures which piece this is, in a color of its own.
+/// Rounds the corners of whatever was drawn on a piece, and leaves the space to
+/// its neighbors free.
+export component PieceCorners inherits Rectangle {
+    in property <PieceView> piece;
+    in property <length> piece-height;
+
+    x: root.piece.start * EditorState.timeline-width - Piece.gap / 2;
+    y: -Piece.gap;
+    width: max(1px, (root.piece.end - root.piece.start) * EditorState.timeline-width + Piece.gap);
+    height: root.piece-height + 2 * Piece.gap;
+    border-radius: Piece.radius + Piece.gap;
+    border-width: Piece.gap;
+    border-color: Theme.surface;
+}
+
+/// Tells on the pictures which piece this is, and how long.
 export component PieceTitle inherits Rectangle {
     in property <PieceView> piece;
 
     // A piece may start far outside, but its name stays visible.
-    property <length> start: max(0px, root.piece.start * EditorState.timeline-width + Piece.gap / 2);
+    property <length> start: max(0px, root.piece.start * EditorState.timeline-width + Piece.gap / 2)
+        + (root.piece.chosen && root.piece.start >= 0 ? 18px : 8px);
+    property <length> room: min(EditorState.timeline-width, root.piece.end * EditorState.timeline-width) - root.start - 16px;
+
     x: root.start;
-    width: max(1px, min(EditorState.timeline-width, root.piece.end * EditorState.timeline-width - Piece.gap / 2) - root.start);
-    border-radius: 4px;
-    background: Theme.piece(root.piece.tone);
-    clip: true;
+    y: 6px;
+    width: min(root.room, content.preferred-width + 14px);
+    height: 19px;
+    border-radius: 5px;
+    background: Theme.glass;
+    visible: root.room > 22px;
 
-    HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        spacing: 6px;
-        if root.width > 30px: Text {
-            text: root.piece.title;
-            color: Theme.on-piece;
-            font-size: 11px;
-            font-weight: 600;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        if root.width > 110px: Text {
-            text: root.piece.length;
-            color: Theme.on-piece;
-            font-size: 11px;
-            vertical-alignment: center;
-        }
+    content := Text {
+        x: 7px;
+        width: parent.width - 14px;
+        text: root.room < 70px ? root.piece.title
+            : root.room < 190px || root.piece.clip == "" ? root.piece.title + " · " + root.piece.length
+            : root.piece.title + " · " + root.piece.length + " · " + root.piece.clip;
+        color: Theme.on-glass;
+        font-size: Theme.font-tiny;
+        vertical-alignment: center;
+        overflow: elide;
     }
-}
-
-/// Covers what is drawn over the space between two sounds.
-export component PieceSpace inherits Rectangle {
-    in property <float> at;
-    x: root.at * EditorState.timeline-width - self.width / 2;
-    width: Piece.gap;
-    background: Theme.surface;
 }
 
 /// Shows that an edge can be pulled.
 component EdgeHandle inherits Rectangle {
-    width: 7px;
-    background: Theme.focus;
-    border-radius: 3px;
+    width: 11px;
+    background: Theme.accent;
     Rectangle {
-        width: 1px;
-        height: min(14px, parent.height / 2);
-        background: Theme.background;
+        width: 3px;
+        height: min(20px, parent.height / 2);
+        border-radius: 1.5px;
+        background: Theme.on-accent;
     }
 }
 
@@ -88,7 +92,7 @@ component FadeHandle inherits Rectangle {
     width: 10px;
     height: 10px;
     border-radius: 5px;
-    background: Theme.focus;
+    background: Theme.text;
     Rectangle {
         width: 4px;
         height: 4px;
@@ -102,15 +106,19 @@ export component PieceFrame inherits Place {
     in property <bool> has-fades;
 
     border-width: 2px;
-    border-color: Theme.focus;
+    border-color: root.piece.selected ? Theme.accent : Theme.accent.with-alpha(0.55);
 
-    if root.piece.chosen && root.width > 28px: EdgeHandle {
+    if root.piece.chosen && root.width > 34px: EdgeHandle {
         x: 0;
         height: parent.height;
+        border-top-left-radius: Piece.radius;
+        border-bottom-left-radius: Piece.radius;
     }
-    if root.piece.chosen && root.width > 28px: EdgeHandle {
+    if root.piece.chosen && root.width > 34px: EdgeHandle {
         x: parent.width - self.width;
         height: parent.height;
+        border-top-right-radius: Piece.radius;
+        border-bottom-right-radius: Piece.radius;
     }
     if root.has-fades && root.piece.chosen && root.width > 40px: FadeHandle {
         at: root.piece.fade-in;

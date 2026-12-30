@@ -4,7 +4,6 @@ import { ClipDrag } from "../clip_drag_state.slint";
 import { ClipMenuState } from "../clip_menu_state.slint";
 import { FileRow, FilesState } from "../files_state.slint";
 import { ClipPicture } from "clip_picture.slint";
-import { ClipKinds } from "kind_badge.slint";
 
 /// A folder that opens on click, or a clip that the editor opens. The list
 /// handles the mouse, because it can go on to other rows.
@@ -37,64 +36,61 @@ export component FileEntry inherits Rectangle {
     forward-focus: focus;
 
     Rectangle {
-        x: root.entry.is-folder ? 0px : 14px;
         y: 1px;
-        width: parent.width - self.x;
         height: parent.height - 2px;
         border-radius: Theme.radius;
         border-width: focus.has-focus || root.is-target ? 2px : 0px;
         border-color: focus.has-focus ? Theme.focus : Theme.accent;
         background: root.is-target || root.entry.selected || (root.entry.is-current && !root.entry.is-folder) ? Theme.accent-soft
-            : root.has-hover ? Theme.control : transparent;
+            : root.has-hover ? Theme.raised : transparent;
         animate background { duration: Theme.quick; }
 
         HorizontalLayout {
-            padding: 6px;
-            spacing: Theme.space-s;
-            if root.entry.is-folder: VerticalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            spacing: 10px;
+            VerticalLayout {
                 alignment: center;
-                Image {
-                    source: root.entry.is-open ? @image-url("../icons/chevron.svg") : @image-url("../icons/chevron-right.svg");
-                    colorize: Theme.text-muted;
-                    width: 14px;
-                    height: 14px;
+                ClipPicture {
+                    width: root.entry.is-folder ? 30px : FilesState.picture-width;
+                    height: root.entry.is-folder ? 30px : FilesState.picture-width * 9 / 16;
+                    border-radius: root.entry.is-folder ? 7px : 6px;
+                    source: root.entry.picture;
+                    icon: root.entry.is-folder ? @image-url("../icons/folder.svg") : @image-url("../icons/clips.svg");
                 }
-            }
-            ClipPicture {
-                width: FilesState.picture-width * (root.entry.is-folder ? 0.6 : 1);
-                source: root.entry.picture;
-                icon: root.entry.is-folder ? @image-url("../icons/folder.svg") : @image-url("../icons/clips.svg");
             }
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
                 Text {
                     text: root.entry.title;
-                    color: root.entry.is-current ? Theme.accent-text : Theme.text;
-                    font-size: 13px;
-                    font-weight: root.entry.is-folder || root.entry.is-current ? 600 : 400;
+                    color: Theme.text;
+                    font-size: root.entry.is-folder ? Theme.font-button : 13px;
+                    font-weight: !root.entry.is-folder || root.entry.is-current ? 600 : 400;
                     overflow: elide;
                 }
-                HorizontalLayout {
-                    spacing: 5px;
-                    if !root.entry.is-folder: VerticalLayout {
-                        alignment: center;
-                        Image {
-                            source: ClipKinds.icon(root.entry.kind);
-                            colorize: Theme.clip-kind(root.entry.kind);
-                            width: 13px;
-                            height: 13px;
-                        }
-                    }
-                    Text {
-                        text: root.is-target ? Texts.get("clips.move_here")
-                            : root.entry.has-draft ? Texts.get("clips.draft") + " · " + root.entry.details
-                            : root.entry.details;
-                        color: root.is-target ? Theme.accent-text : Theme.text-muted;
-                        font-size: 11px;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                    }
+                if !root.entry.is-folder || root.is-target: Text {
+                    text: root.is-target ? Texts.get("clips.move_here")
+                        : root.entry.has-draft ? Texts.get("clips.draft") + " · " + root.entry.details
+                        : root.entry.details;
+                    color: root.is-target ? Theme.accent-text : Theme.text-muted;
+                    font-size: Theme.font-tiny;
+                    overflow: elide;
+                }
+            }
+            if root.entry.is-folder: Text {
+                text: root.entry.count;
+                color: Theme.text-quiet;
+                font-size: Theme.font-small;
+                vertical-alignment: center;
+            }
+            if root.entry.is-folder: VerticalLayout {
+                alignment: center;
+                Image {
+                    source: root.entry.is-open ? @image-url("../icons/chevron.svg") : @image-url("../icons/chevron-right.svg");
+                    colorize: Theme.text-quiet;
+                    width: 15px;
+                    height: 15px;
                 }
             }
             if root.entry.selected: VerticalLayout {

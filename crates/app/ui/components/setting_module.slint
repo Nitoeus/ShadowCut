@@ -1,123 +1,109 @@
 import { Theme } from "../theme.slint";
-import { EditorState, ModuleView, SettingModule } from "../editor_state.slint";
-import { ResetButton } from "setting_row.slint";
+import { Texts } from "../texts.slint";
+import { EditorState } from "../editor_state.slint";
 
-/// Settings that belong together, below a name that opens and closes them.
-export component Module inherits Rectangle {
-    in property <SettingModule> module;
+/// A small button behind the name of a group.
+component HeadingButton inherits Rectangle {
     in property <image> icon;
-    in property <string> title;
-    in property <color> tint: Theme.accent;
-    in property <ModuleView> view;
-    in property <bool> open;
-    callback toggled();
+    in property <string> text;
+    in property <string> label;
+    callback clicked();
 
-    border-radius: Theme.radius-group;
-    background: Theme.card;
-    border-width: 1px;
-    border-color: Theme.line-soft;
+    height: 26px;
+    border-radius: Theme.radius-small;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.focus;
+    background: touch.has-hover ? Theme.control : Theme.raised;
+    animate background { duration: Theme.quick; }
 
-    VerticalLayout {
-        header := Rectangle {
-            height: 46px;
-            border-radius: Theme.radius-group;
-            border-width: focus.has-focus ? 2px : 0px;
-            border-color: Theme.focus;
-            background: touch.has-hover ? Theme.veil : transparent;
-            animate background { duration: Theme.quick; }
-            accessible-role: button;
-            accessible-label: root.title;
-            accessible-expandable: true;
-            accessible-expanded: root.open;
-            accessible-action-default => { root.toggled(); }
-            accessible-action-expand => { root.toggled(); }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
 
-            focus := FocusScope {
-                focus-on-click: false;
-                key-pressed(event) => {
-                    if (event.text == Key.Return || event.text == " ") {
-                        root.toggled();
-                        return accept;
-                    }
-                    return reject;
-                }
-            }
-            touch := TouchArea {
-                clicked => {
-                    EditorState.stop-typing();
-                    root.toggled();
-                }
-            }
-            HorizontalLayout {
-                padding-left: Theme.space-m;
-                padding-right: Theme.space-m;
-                spacing: 10px;
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        width: 28px;
-                        height: 28px;
-                        border-radius: 8px;
-                        background: root.tint.with-alpha(0.16);
-                        Image {
-                            source: root.icon;
-                            colorize: root.tint;
-                            width: 16px;
-                            height: 16px;
-                        }
-                    }
-                }
-                Text {
-                    text: root.title;
-                    color: Theme.text;
-                    font-size: Theme.font-body;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
-                }
-                if !root.open: Text {
-                    text: root.view.summary;
-                    color: root.view.can-reset ? root.tint : Theme.text-muted;
-                    font-size: Theme.font-small;
-                    vertical-alignment: center;
-                }
-                if root.open && root.view.can-reset: VerticalLayout {
-                    alignment: center;
-                    ResetButton {
-                        active: true;
-                        label: root.title;
-                        clicked => {
-                            EditorState.stop-typing();
-                            EditorState.reset-module(root.module);
-                        }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Image {
-                        source: root.open ? @image-url("../icons/chevron.svg") : @image-url("../icons/chevron-right.svg");
-                        colorize: Theme.text-muted;
-                        width: 16px;
-                        height: 16px;
-                    }
-                }
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 5px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                colorize: Theme.accent-text;
+                width: 14px;
+                height: 14px;
             }
         }
-        Rectangle {
-            height: root.open ? body.preferred-height : 0px;
-            visible: root.open;
-            clip: true;
-            body := VerticalLayout {
-                y: 0;
-                height: self.preferred-height;
-                padding-left: Theme.space-m;
-                padding-right: Theme.space-m;
-                padding-top: Theme.space-xs;
-                padding-bottom: 14px;
-                spacing: 10px;
-                @children
+        Text {
+            text: root.text;
+            color: Theme.accent-text;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Settings that belong together, below their name. Something that is not used
+/// yet only shows a button that adds it.
+export component Module inherits VerticalLayout {
+    /// Without one, the settings start at once.
+    in property <string> title;
+    in property <bool> can-reset;
+    /// There is nothing to set before it was added.
+    in property <bool> can-add;
+    callback reset();
+    callback add();
+
+    padding-top: Theme.space-m;
+    if root.title != "": HorizontalLayout {
+        height: 28px;
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-family: Theme.title-font;
+            font-size: Theme.font-button;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if root.can-add: HeadingButton {
+            icon: @image-url("../icons/add.svg");
+            text: Texts.get("clips.add_short");
+            label: root.title + ": " + self.text;
+            clicked => {
+                EditorState.stop-typing();
+                root.add();
+            }
+        }
+        if root.can-reset && !root.can-add: HeadingButton {
+            icon: @image-url("../icons/undo.svg");
+            text: Texts.get("setting.reset");
+            label: root.title + ": " + self.text;
+            clicked => {
+                EditorState.stop-typing();
+                root.reset();
             }
         }
     }
+    @children
+}
+
+export component Explanation inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.font-small;
+    wrap: word-wrap;
 }

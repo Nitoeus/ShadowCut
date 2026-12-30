@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::fs::{DirEntry, OpenOptions};
+use std::io::{self, ErrorKind};
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -8,8 +9,6 @@ use shadowcut_config::{
     CUT, OLD_CLIPS_FOLDER, OLD_RECORDINGS_FOLDER, OLD_REPLAYS_FOLDER, RECORDING, REPLAY,
 };
 use shadowcut_platform::{VideoId, clean_name, clean_title, sources_of};
-
-use crate::shell::Day;
 
 /// Stands for the game of clips that do not tell which one it was.
 pub const NO_GAME: &str = "Other";
@@ -138,14 +137,21 @@ pub struct Found {
     pub originals: HashSet<PathBuf>,
 }
 
-/// Lists clips and folders. Every game has its own folder.
-pub fn find(folder: &Path) -> Found {
+/// Lists clips and folders. Every game has its own folder. Gives up and returns
+/// nothing as soon as nobody waits for the answer.
+pub fn find(folder: &Path, is_wanted: impl Fn() -> bool) -> io::Result<Option<Found>> {
     let mut found = Found::default();
-    // The folder does not exist before the first clip is saved.
-    let Ok(entries) = std::fs::read_dir(folder) else {
-        return found;
+    let entries = match std::fs::read_dir(folder) {
+        Err(error) if error.kind() == ErrorKind::NotFound && can_be_created(folder) => {
+            return Ok(Some(found));
+        }
+        entries => entries?,
     };
-    for entry in entries.flatten() {
+    for entry in entries {
+        if !is_wanted() {
+            return Ok(None);
+        }
+        let entry = entry?;
         let folder = entry.path();
         if !folder.is_dir() || is_hidden(&entry) {
             continue;
@@ -159,8 +165,17 @@ pub fn find(folder: &Path) -> Found {
     found
         .clips
         .sort_by_key(|clip| std::cmp::Reverse(clip.modified));
+    if !is_wanted() {
+        return Ok(None);
+    }
     found.originals = originals(&found.clips);
-    found
+    Ok(Some(found))
+}
+
+/// The folder does not exist before the first clip is saved. If the one around
+/// it is missing as well, it is probably on a drive that is not connected.
+fn can_be_created(folder: &Path) -> bool {
+    folder.parent().is_some_and(Path::is_dir)
 }
 
 /// Which clips were cut, and still have what was cut from them. Cut clips
@@ -257,19 +272,10 @@ fn is_being_written(path: &Path) -> bool {
         .is_err_and(|error| error.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
 }
 
-/// The date, hour and minute in `Game 2026-12-22 21.15.04 Replay`.
-pub fn moment_in_name(name: &str) -> Option<(Day, (u16, u16))> {
-    let numbers = |text: &str, separator: char| -> Option<[u16; 3]> {
-        let parts: Result<Vec<u16>, _> = text.split(separator).map(str::parse).collect();
-        parts.ok()?.try_into().ok()
-    };
-    let words: Vec<&str> = name.split(' ').collect();
-    // The game may have numbers in its name, so the last ones count.
-    words.windows(2).rev().find_map(|pair| {
-        let [year, month, day] = numbers(pair[0], '-')?;
-        let [hour, minute, _] = numbers(pair[1], '.')?;
-        Some(((year, month, day), (hour, minute)))
-    })
+/// The game in the name of a file that is not in the list of clips yet.
+pub fn game_in_name(path: &Path) -> Option<String> {
+    let name = path.file_stem()?.to_string_lossy();
+    read_name(&name).0.map(str::to_owned)
 }
 
 /// Reads `Game 2026-12-22 21.15.04 Replay (2)`. The kind and the number may be
@@ -309,17 +315,26 @@ mod tests {
 
     use super::*;
 
+    fn all_in(folder: &Path) -> Found {
+        find(folder, || true).unwrap().unwrap()
+    }
+
     #[test]
-    fn finds_the_moment_in_a_name() {
-        let moment = Some(((2026, 12, 22), (21, 15)));
-        for name in [
-            "Doom 2026-12-22 21.15.04 Replay",
-            "Ace 7.0.1 2026-12-22 21.15.04 Clip (2)",
-            "Doom 2026-12-22 21.15.04",
-        ] {
-            assert_eq!(moment_in_name(name), moment, "{name}");
-        }
-        assert_eq!(moment_in_name("The best 1-2-3 ever"), None);
+    fn tells_an_empty_folder_from_one_that_cannot_be_read() {
+        let folder = std::env::temp_dir().join(format!("shadowcut-missing-{}", std::process::id()));
+        let clips = folder.join("Clips");
+        assert!(find(&clips, || true).is_err());
+        std::fs::create_dir(&folder).unwrap();
+        // Nothing was recorded yet.
+        assert!(all_in(&clips).folders.is_empty());
+        std::fs::create_dir_all(clips.join("Doom")).unwrap();
+        assert_eq!(all_in(&clips).folders, [clips.join("Doom")]);
+        // Another search has started.
+        assert!(find(&clips, || false).unwrap().is_none());
+        std::fs::remove_dir_all(&clips).unwrap();
+        std::fs::write(&clips, "not a folder").unwrap();
+        assert!(find(&clips, || true).is_err());
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
@@ -434,7 +449,7 @@ mod tests {
         ] {
             std::fs::write(folder.join(name), name).unwrap();
         }
-        let mut names: Vec<_> = find(&folder)
+        let mut names: Vec<_> = all_in(&folder)
             .folders
             .iter()
             .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
@@ -467,9 +482,9 @@ mod tests {
         set_sources(&cut, std::slice::from_ref(&replay)).unwrap();
         // A cut clip that was cut again is not an original.
         set_sources(&second, std::slice::from_ref(&cut)).unwrap();
-        assert_eq!(find(&folder).originals, HashSet::from([replay]));
+        assert_eq!(all_in(&folder).originals, HashSet::from([replay]));
         std::fs::remove_file(&cut).unwrap();
-        assert!(find(&folder).originals.is_empty());
+        assert!(all_in(&folder).originals.is_empty());
         std::fs::remove_dir_all(folder).unwrap();
     }
 
@@ -494,7 +509,7 @@ mod tests {
         write(r"Portal\notes.txt", 20);
         let running = std::fs::File::create(folder.join(r"Portal\now.mp4"));
 
-        let clips = find(&folder).clips;
+        let clips = all_in(&folder).clips;
         let found: Vec<_> = clips
             .iter()
             .map(|clip| (clip.game.as_str(), clip.title.as_str(), clip.kind))

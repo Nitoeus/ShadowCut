@@ -12,6 +12,7 @@ use windows::Win32::Graphics::Direct3D11::{
 };
 use windows::core::{Interface, PCSTR, s};
 
+use crate::area::Area;
 use crate::error::Result;
 
 /// Belongs in front of every shader file that uses `Corner`.
@@ -95,6 +96,25 @@ pub(crate) fn viewport(width: u32, height: u32) -> D3D11_VIEWPORT {
     D3D11_VIEWPORT {
         Width: width as f32,
         Height: height as f32,
+        MaxDepth: 1.0,
+        ..Default::default()
+    }
+}
+
+/// The middle part of a frame that shows a whole picture in its own shape.
+pub(crate) fn fitting_viewport(picture: (u32, u32), frame: (u32, u32)) -> D3D11_VIEWPORT {
+    let area = Area::fitting(picture, frame);
+    let middle = |length: u32, share: f32| {
+        let shown = (length as f32 / share).round();
+        (((length as f32 - shown) / 2.0).floor(), shown)
+    };
+    let (left, width) = middle(frame.0, area.width);
+    let (top, height) = middle(frame.1, area.height);
+    D3D11_VIEWPORT {
+        TopLeftX: left,
+        TopLeftY: top,
+        Width: width,
+        Height: height,
         MaxDepth: 1.0,
         ..Default::default()
     }

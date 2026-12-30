@@ -192,7 +192,8 @@ fn edit(app: &App) {
     }
 }
 
-fn set_full_screen(app: &App, is_full: bool) {
+/// The editor uses it, too.
+pub fn set_full_screen(app: &App, is_full: bool) {
     let state = app.ui.global::<ViewerState>();
     if state.get_is_full_screen() != is_full {
         state.set_is_full_screen(is_full);

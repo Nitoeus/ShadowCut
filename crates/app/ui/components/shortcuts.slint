@@ -21,7 +21,7 @@ component Shortcut inherits HorizontalLayout {
     Rectangle {
         horizontal-stretch: 0;
         height: 22px;
-        border-radius: 5px;
+        border-radius: 6px;
         background: Theme.control;
         HorizontalLayout {
             padding-left: Theme.space-s;
@@ -29,7 +29,7 @@ component Shortcut inherits HorizontalLayout {
             Text {
                 text: root.keys;
                 color: Theme.text-muted;
-                font-size: Theme.font-small;
+                font-size: Theme.font-tiny;
                 vertical-alignment: center;
             }
         }
@@ -41,7 +41,7 @@ export component ShortcutsDialog inherits Dialog {
     callback close();
 
     /// The list below has this many rows.
-    property <int> count: 26;
+    property <int> count: 27;
     property <length> list-height: root.count * 27px - 5px;
 
     title: Texts.get("editor.keys");
@@ -55,9 +55,10 @@ export component ShortcutsDialog inherits Dialog {
             width: parent.visible-width;
             padding-right: Theme.space-m;
             spacing: 5px;
-            Shortcut { keys: "Space"; action: Texts.get("editor.key_play"); }
+            Shortcut { keys: Texts.get("key.space"); action: Texts.get("editor.key_play"); }
             Shortcut { keys: "Page Up / Down"; action: Texts.get("files.previous") + " / " + Texts.get("files.next"); }
             Shortcut { keys: "Shift + Delete"; action: Texts.get("files.delete"); }
+            Shortcut { keys: "F"; action: Texts.get("viewer.full_screen"); }
             Shortcut { keys: "S"; action: Texts.get("editor.key_split"); }
             Shortcut { keys: "Q / W"; action: Texts.get("editor.key_side"); }
             Shortcut { keys: "Delete"; action: Texts.get("editor.delete"); }

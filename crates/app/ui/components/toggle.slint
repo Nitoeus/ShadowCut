@@ -1,37 +1,42 @@
 import { Theme } from "../theme.slint";
 
-/// An on/off switch in Windows 11 Fluent style. The owner changes `on` after `toggled`.
+/// An on/off switch. The owner changes `on` after `toggled`.
 export component Toggle inherits Rectangle {
     in property <bool> on;
+    in property <bool> enabled: true;
     in property <string> label;
     callback toggled(on: bool);
 
-    width: 40px;
-    height: 20px;
+    width: 42px;
+    height: 24px;
     border-radius: self.height / 2;
-    background: root.on ? Theme.accent : Theme.control-hover;
+    background: root.on ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : touch.has-hover ? Theme.control-hover : Theme.control;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
+    opacity: root.enabled ? 1 : 0.45;
     animate background { duration: Theme.quick; }
 
     accessible-role: switch;
     accessible-label: root.label;
     accessible-checkable: true;
     accessible-checked: root.on;
+    accessible-enabled: root.enabled;
     accessible-action-default => { root.toggled(!root.on); }
     forward-focus: focus;
 
     Rectangle {
-        width: 12px;
-        height: 12px;
-        y: (parent.height - self.height) / 2;
-        x: root.on ? parent.width - self.width - 4px : 4px;
+        width: 18px;
+        height: 18px;
+        y: 3px;
+        x: root.on ? parent.width - self.width - 3px : 3px;
         border-radius: self.height / 2;
         background: root.on ? Theme.on-accent : Theme.text-muted;
         animate x { duration: Theme.quick; easing: ease-out; }
     }
 
     focus := FocusScope {
+        enabled: root.enabled;
         focus-on-click: false;
         key-pressed(event) => {
             if (event.text == Key.Return || event.text == " ") {
@@ -42,7 +47,8 @@ export component Toggle inherits Rectangle {
         }
     }
 
-    TouchArea {
+    touch := TouchArea {
+        enabled: root.enabled;
         clicked => { root.toggled(!root.on); }
     }
 }

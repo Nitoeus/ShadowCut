@@ -1,0 +1,47 @@
+import { Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { Clip, ClipsState } from "../state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+
+/// Shows that a click on the picture plays the clip.
+export component PlaySign inherits Rectangle {
+    in property <bool> lit;
+
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    background: root.lit ? Theme.accent-hover : Theme.accent;
+    Image {
+        source: @image-url("../icons/play.svg");
+        colorize: Theme.on-accent;
+        width: 26px;
+        height: 26px;
+    }
+}
+
+/// Edits the clip on whose picture it lies, or opens its menu.
+export component PictureButtons inherits HorizontalLayout {
+    in property <Clip> file;
+    out property <bool> has-focus: edit.has-focus || more.has-focus;
+    callback menu-wanted(x: length, y: length);
+
+    spacing: 6px;
+    edit := AppButton {
+        width: 32px;
+        height: 32px;
+        kind: ButtonKind.glass;
+        icon: @image-url("../icons/scissors.svg");
+        label: Texts.get("clips.edit") + ": " + root.file.title;
+        hint: Texts.get("clips.edit");
+        clicked => { ClipsState.edit(root.file.id); }
+    }
+    more := AppButton {
+        width: 32px;
+        height: 32px;
+        kind: ButtonKind.glass;
+        icon: @image-url("../icons/more.svg");
+        label: Texts.get("clips.more") + ": " + root.file.title;
+        hint: Texts.get("clips.more");
+        clicked => { root.menu-wanted(self.absolute-position.x, self.absolute-position.y + self.height + 4px); }
+    }
+}

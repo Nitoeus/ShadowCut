@@ -7,6 +7,7 @@ mod quality;
 mod sound;
 mod sound_file;
 mod video;
+mod video_index;
 
 use std::path::Path;
 
@@ -24,7 +25,8 @@ pub use limits::Limits;
 pub use quality::Quality;
 use sound::SoundExport;
 pub use sound_file::{SoundFileOptions, export_sounds};
-use video::{VideoExport, VideoIndex};
+use video::VideoExport;
+use video_index::VideoIndex;
 
 /// The first track of every file.
 const VIDEO_TRACK: usize = 0;
@@ -77,16 +79,24 @@ impl ExportOptions {
 }
 
 /// Whether the picture can stay as it is. Zooms and styles change it, and
-/// different clips may not have the same format.
+/// different clips may not have the same format. [`Estimator::can_copy`] also
+/// knows the files.
 pub fn can_copy(edit: &ClipEdit) -> bool {
     let is_plain = edit.pictures().iter().all(|piece| piece.style.is_plain());
     edit.only_clip().is_some() && is_plain && !edit.has_visible_zoom()
 }
 
-/// The clip whose picture can stay as it is with these options.
+/// The clip whose picture can stay as it is. Clips of other programs may have an
+/// order of pictures that cannot be written.
+fn copyable_clip(edit: &ClipEdit, index: &VideoIndex) -> Option<usize> {
+    let clip = edit.only_clip().filter(|_| can_copy(edit))?;
+    (!index.is_reordered(clip)).then_some(clip)
+}
+
+/// The same with these options.
 fn unchanged_clip(edit: &ClipEdit, index: &VideoIndex, options: &ExportOptions) -> Option<usize> {
     let changes = index.exceeds(options.limits) || options.quality().change(index.codec());
-    edit.only_clip().filter(|_| can_copy(edit) && !changes)
+    copyable_clip(edit, index).filter(|_| !changes)
 }
 
 /// Whether a clip of this many microseconds can be recognized in a file of this

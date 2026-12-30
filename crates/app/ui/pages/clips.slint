@@ -1,160 +1,52 @@
-import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ClipsState } from "../state.slint";
-import { LivePreview } from "../look_state.slint";
 import { ClipSweep } from "../clip_sweep_state.slint";
-import { AppButton, ButtonKind } from "../components/button.slint";
-import { ClipCard, ClipCards } from "../components/clip_card.slint";
-import { FolderRow } from "../components/folder_row.slint";
 import { ClipAction, ClipMenuState, ClipQuestion } from "../clip_menu_state.slint";
+import { AppButton } from "../components/button.slint";
+import { ClipsHeader, HeaderSize } from "../components/clip_filters.slint";
+import { ClipGrid } from "../components/clip_grid.slint";
+import { FolderList } from "../components/folder_list.slint";
 import { MenuKind, OpenMenu } from "../components/menu.slint";
 import { OriginalsBar } from "../components/originals_bar.slint";
-import { SearchField } from "../components/search_field.slint";
-import { Segments } from "../components/segments.slint";
 import { FolderSelectionBar, SelectionBar } from "../components/selection_bar.slint";
-import { SortButton } from "../components/sort_choice.slint";
 import { Renewal } from "../components/transition.slint";
 
-/// Clips next to each other, below their days.
-component ClipGrid inherits ListView {
-    in property <length> side;
-    callback moved-on();
-
-    property <length> gap: Theme.space-xs;
-    /// The pictures line up with the rest of the page, not the space around them.
-    property <length> inner: root.visible-width - 2 * root.side + 2 * ClipCards.margin;
-    property <int> columns: root.inner < 560px ? 2 : max(3, floor((root.inner + root.gap) / (270px + root.gap)));
-    property <length> card-width: (root.inner - (root.columns - 1) * root.gap) / root.columns;
-    property <string> folder: ClipsState.game;
-    property <length> last-y;
-    /// How far the mouse is from the edges while it selects.
-    property <length> above: ClipSweep.to-y - root.absolute-position.y;
-    property <length> below: root.height - root.above;
-
-    out property <bool> pulls: ClipSweep.active && ClipSweep.height > 6px && (root.above < 24px || root.below < 24px);
-
-    public function pull() {
-        root.content-y = min(0px, max(min(0px, root.visible-height - root.content-height), root.content-y + (root.above < 24px ? 9px : -9px)));
+/// Instead of the clips, if their folder cannot be read.
+component UnreadableFolder inherits VerticalLayout {
+    alignment: center;
+    spacing: Theme.space-m;
+    for line[i] in [Texts.get("clips.unreadable"), ClipsState.unreadable]: Text {
+        text: line;
+        color: i == 0 ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-body;
+        horizontal-alignment: center;
+        wrap: word-wrap;
     }
-
-    init => { ClipsState.fit(root.columns); }
-    changed columns => { ClipsState.fit(root.columns); }
-    // Another folder starts with its newest clip.
-    changed folder => { root.content-y = 0px; }
-    // The card may be gone without telling.
-    changed content-y => {
-        LivePreview.stop();
-        ClipSweep.scrolled(root.content-y - root.last-y);
-        root.last-y = root.content-y;
-        root.moved-on();
-    }
-
-    for line in ClipsState.lines: Rectangle {
-        property <length> heading-height: line.heading == "" ? 0px : 28px;
-
-        height: self.heading-height + ClipCards.height(root.card-width) + root.gap;
-        if line.heading != "": Text {
-            x: root.side;
-            y: 0;
-            height: 22px;
-            text: line.heading;
-            color: Theme.text-muted;
-            font-size: Theme.font-body;
-            font-weight: 600;
-            vertical-alignment: center;
-        }
-        for clip[i] in line.clips: ClipCard {
-            x: root.side - ClipCards.margin + i * (root.card-width + root.gap);
-            y: parent.heading-height;
-            width: root.card-width;
-            selectable: true;
-            file: clip;
-        }
-    }
-}
-
-component KindChoice inherits Segments {
-    border-width: 1px;
-    border-color: Theme.line;
-    options: [Texts.get("clips.any"), Texts.get("clips.replays"), Texts.get("clips.recordings"), Texts.get("clips.cuts"), Texts.get("clips.favourites")];
-    index: ClipsState.kind;
-    chosen(index) => {
-        ClipsState.kind = index;
-        ClipsState.changed();
-    }
-}
-
-/// Searches, sorts, and opens the folder in Explorer.
-component Tools inherits HorizontalLayout {
-    in property <bool> compact;
-
-    spacing: Theme.space-s;
-    SearchField {
-        preferred-width: 220px;
-        max-width: root.compact ? 10000px : 220px;
-        horizontal-stretch: root.compact ? 1 : 0;
-        text <=> ClipsState.search;
-        placeholder: Texts.get("clips.search");
-        edited => { ClipsState.changed(); }
-    }
-    VerticalLayout {
-        alignment: center;
-        SortButton { }
-    }
-    VerticalLayout {
-        alignment: center;
-        AppButton {
-            enabled: ClipsState.lines.length > 0;
-            icon: @image-url("../icons/select-all.svg");
-            label: Texts.get("clips.select_all") + " (Ctrl + A)";
-            clicked => { ClipsState.select-all(); }
-        }
-    }
-    VerticalLayout {
-        alignment: center;
-        AppButton {
-            icon: @image-url("../icons/folder.svg");
-            text: Texts.get("clips.open_folder");
-            clicked => { ClipsState.open-folder(ClipsState.game); }
-        }
-    }
-    if ClipsState.game != "": VerticalLayout {
-        alignment: center;
-        AppButton {
-            icon: @image-url("../icons/more.svg");
-            label: Texts.get("clips.more");
-            clicked => {
-                ClipMenuState.open-game(ClipsState.game, self.absolute-position.x, self.absolute-position.y + self.height, self.has-focus);
-            }
-        }
-    }
-}
-
-/// Everything that decides which clips are shown, in one line if it fits.
-component Filters inherits VerticalLayout {
-    in property <bool> in-one-line;
-
-    spacing: Theme.space-s;
     HorizontalLayout {
-        spacing: Theme.space-m;
-        KindChoice { }
-        Rectangle { horizontal-stretch: 1; }
-        if root.in-one-line: Tools { }
+        alignment: center;
+        AppButton {
+            text: Texts.get("clips.try_again");
+            clicked => { ClipsState.refresh(); }
+        }
     }
-    if !root.in-one-line: Tools { compact: true; }
 }
 
+/// The games on the left, and the clips of the open one.
 export component ClipsPage inherits Rectangle {
-    property <length> side: max(Theme.space-xl, (root.width - Theme.wide-content) / 2);
-    property <bool> in-one-line: root.width - 2 * root.side >= 1052px;
+    property <bool> has-small-list: root.width < 860px;
+    property <length> list-width: root.has-small-list ? 60px : max(232px, min(248px, root.width * 0.155));
+    property <length> side: root.width < 640px ? 18px : 28px;
+    property <length> inner: root.width - root.list-width - 2 * root.side;
+    property <HeaderSize> header-size: root.inner >= 1010px ? HeaderSize.large : root.inner >= 560px ? HeaderSize.medium : HeaderSize.small;
+    property <length> header-height: root.header-size == HeaderSize.large ? 36px : root.header-size == HeaderSize.medium ? 78px : 122px;
     property <bool> is-empty: ClipsState.lines.length == 0;
 
     property <bool> is-selecting: ClipsState.selected-count > 0 || ClipsState.selected-folders > 0;
     property <bool> has-dialog: OpenMenu.kind != MenuKind.none || ClipMenuState.question != ClipQuestion.none;
     property <int> listed: ClipsState.listed;
     /// What the user wants to see. Something else fades in.
-    property <string> view: ClipsState.game + "/" + ClipsState.kind;
+    property <string> view: ClipsState.game + "/" + ClipsState.kind + "/" + (ClipsState.only-favourites ? 1 : 0);
 
     function take-keys() {
         ClipsState.key-holders = 0;
@@ -226,6 +118,13 @@ export component ClipsPage inherits Rectangle {
             return reject;
         }
 
+        // The sheet for the clips reaches to the edge of the window.
+        Rectangle {
+            x: root.list-width;
+            width: root.width - self.x;
+            border-top-left-radius: 16px;
+            background: Theme.sheet;
+        }
         // Below everything else, so it only gets what nothing else wanted.
         TouchArea {
             property <bool> was-swept;
@@ -239,7 +138,7 @@ export component ClipsPage inherits Rectangle {
                 keys.focus();
             }
             moved => {
-                if (!self.is-left || root.is-empty) {
+                if (!self.is-left || root.is-empty || self.pressed-x < root.list-width) {
                     return;
                 }
                 if (!self.was-swept && max(abs(self.mouse-x - self.pressed-x), abs(self.mouse-y - self.pressed-y)) >= 6px) {
@@ -266,35 +165,37 @@ export component ClipsPage inherits Rectangle {
             }
         }
 
+        FolderList {
+            x: 0;
+            width: root.list-width;
+            compact: root.has-small-list;
+        }
         VerticalLayout {
-            padding-top: Theme.space-l;
+            x: root.list-width;
+            width: root.width - self.x;
+            padding-top: 20px;
             spacing: Theme.space-m;
 
-            VerticalLayout {
-                padding-left: root.side;
-                padding-right: root.side;
-                FolderRow { }
-            }
             // Equally high in both cases, so the clips below stay where they are.
             Rectangle {
-                height: root.in-one-line ? Theme.control-height : 2 * Theme.control-height + Theme.space-s;
-                if !root.is-selecting: Filters {
+                height: root.header-height;
+                if !root.is-selecting: ClipsHeader {
                     x: root.side;
-                    width: parent.width - 2 * root.side;
-                    in-one-line: root.in-one-line;
+                    width: root.inner;
+                    size: root.header-size;
                 }
                 if ClipsState.selected-folders > 0: FolderSelectionBar {
                     x: root.side;
-                    width: parent.width - 2 * root.side;
-                    compact: !root.in-one-line;
+                    width: root.inner;
+                    compact: root.header-size != HeaderSize.large;
                 }
                 if ClipsState.selected-count > 0: SelectionBar {
                     x: root.side;
-                    width: parent.width - 2 * root.side;
-                    compact: !root.in-one-line;
+                    width: root.inner;
+                    compact: root.header-size != HeaderSize.large;
                 }
             }
-            if ClipsState.kind == ClipsState.cuts && !root.is-empty: VerticalLayout {
+            if ClipsState.kind == ClipsState.cuts && !ClipsState.only-favourites && !root.is-empty: VerticalLayout {
                 padding-left: root.side;
                 padding-right: root.side;
                 OriginalsBar { }
@@ -302,16 +203,30 @@ export component ClipsPage inherits Rectangle {
             if root.is-empty: VerticalLayout {
                 padding: Theme.space-xl;
                 vertical-stretch: 1;
-                Text {
-                    text: ClipsState.is-folder-empty ? Texts.get("clips.empty_folder")
-                        : ClipsState.has-clips && ClipsState.kind == ClipsState.favourites && ClipsState.search == "" ? Texts.get("clips.no_favourites")
-                        : ClipsState.has-clips ? Texts.get("clips.nothing_found")
-                        : Texts.get("clips.empty");
-                    color: Theme.text-muted;
-                    font-size: Theme.font-body;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    wrap: word-wrap;
+                if ClipsState.unreadable != "": UnreadableFolder { }
+                if ClipsState.unreadable == "": VerticalLayout {
+                    alignment: center;
+                    spacing: Theme.space-m;
+                    if !ClipsState.is-loading: HorizontalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/clips.svg");
+                            colorize: Theme.text-quiet;
+                            width: 40px;
+                            height: 40px;
+                        }
+                    }
+                    Text {
+                        text: ClipsState.is-loading ? Texts.get("clips.loading")
+                            : ClipsState.is-folder-empty ? Texts.get("clips.empty_folder")
+                            : ClipsState.has-clips && ClipsState.only-favourites && ClipsState.kind == 0 && ClipsState.search == "" ? Texts.get("clips.no_favourites")
+                            : ClipsState.has-clips ? Texts.get("clips.nothing_found")
+                            : Texts.get("clips.empty");
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
                 }
             }
             if !root.is-empty: Rectangle {
@@ -336,7 +251,7 @@ export component ClipsPage inherits Rectangle {
                 }
                 Rectangle {
                     visible: renewal.progress < 1;
-                    background: Theme.background.with-alpha(1 - renewal.progress);
+                    background: Theme.sheet.with-alpha(1 - renewal.progress);
                 }
             }
         }

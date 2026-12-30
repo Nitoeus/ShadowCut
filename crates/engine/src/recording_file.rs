@@ -5,6 +5,9 @@ use std::time::Duration;
 use shadowcut_media::{EncodedPacket, Mp4Writer, TrackFormat};
 
 use crate::VIDEO_TRACK;
+use crate::gap::was_asleep;
+
+const MICROS_PER_SECOND: i64 = 1_000_000;
 
 /// A recording that may start and stop while the session keeps running.
 pub(crate) struct RecordingFile {
@@ -35,7 +38,7 @@ impl RecordingFile {
 
     /// Ignores packets after this time, which counts from the session's start.
     pub fn end_at(&mut self, end: Duration) {
-        self.span.end = Some(end.as_micros() as i64);
+        self.span.end_at(end.as_micros() as i64);
     }
 
     /// Whether all sound up to the end has arrived. Video always arrives earlier.
@@ -69,6 +72,8 @@ impl RecordingFile {
 struct Span {
     start: Option<i64>,
     end: Option<i64>,
+    /// The latest packet of all tracks so far.
+    newest: Option<i64>,
     ended: Vec<bool>,
 }
 
@@ -77,8 +82,26 @@ impl Span {
         Self {
             start: None,
             end: None,
+            newest: None,
             ended: vec![false; tracks],
         }
+    }
+
+    /// Never extends a file that has ended already.
+    fn end_at(&mut self, end: i64) {
+        self.end = Some(self.end.map_or(end, |earlier| earlier.min(end)));
+    }
+
+    /// Ends the file where the computer fell asleep. The picture goes on after
+    /// waking up, and would follow hours of nothing. Without sleep there are no
+    /// long gaps, because even a still screen is encoded again and again.
+    fn notice_sleep(&mut self, micros: i64) {
+        let newest = self.newest.unwrap_or(micros);
+        if was_asleep(newest, micros, MICROS_PER_SECOND) {
+            self.end_at(newest);
+            self.ended.fill(true);
+        }
+        self.newest = Some(newest.max(micros));
     }
 
     /// The file only starts with the first picture that can be shown alone.
@@ -88,6 +111,7 @@ impl Span {
 
     /// Returns the start of the file, or `None` if the packet is not part of it.
     fn start_for(&mut self, track: usize, micros: i64, keyframe: bool) -> Option<i64> {
+        self.notice_sleep(micros);
         if self.end.is_some_and(|end| micros >= end) {
             self.ended[track] = true;
             return None;
@@ -128,11 +152,28 @@ mod tests {
     fn ends_every_track_on_its_own() {
         let mut span = Span::new(2);
         span.start_for(VIDEO_TRACK, 0, true);
-        span.end = Some(1000);
+        span.end_at(1000);
         assert_eq!(span.start_for(VIDEO_TRACK, 1000, false), None);
         assert_eq!(span.ended, [true, false]);
         assert_eq!(span.start_for(AUDIO, 900, true), Some(0));
         assert_eq!(span.start_for(AUDIO, 1010, true), None);
         assert_eq!(span.ended, [true, true]);
+    }
+
+    #[test]
+    fn ends_where_the_computer_fell_asleep() {
+        const HOUR: i64 = 3600 * MICROS_PER_SECOND;
+        let mut span = Span::new(2);
+        span.start_for(VIDEO_TRACK, 0, true);
+        span.start_for(AUDIO, 900, true);
+        span.start_for(VIDEO_TRACK, 1000, false);
+        // The picture is the first to go on after waking up.
+        assert_eq!(span.start_for(VIDEO_TRACK, HOUR, true), None);
+        assert_eq!(span.ended, [true, true]);
+        assert_eq!(span.start_for(VIDEO_TRACK, HOUR + 1000, true), None);
+        // Stopping the recording later does not bring that time back.
+        span.end_at(2 * HOUR);
+        assert_eq!(span.end, Some(1000));
+        assert_eq!(span.start_for(AUDIO, HOUR + 2000, true), None);
     }
 }

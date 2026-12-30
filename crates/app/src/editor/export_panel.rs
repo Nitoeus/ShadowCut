@@ -70,11 +70,14 @@ fn prepare(app: &App, session: &mut Session) {
     let info = session.footage().info();
     let state = app.ui.global::<ExportState>();
     state.set_new_length(exact_clock(session.edit().length(), 1).into());
-    state.set_can_copy(can_copy(session.edit()));
+    let estimator = session.estimator.as_ref();
+    state.set_can_copy(match estimator {
+        Some(estimator) => estimator.can_copy(session.edit()),
+        None => can_copy(session.edit()),
+    });
     state.set_possible_sizes(export_job::possible(session.edit().length()));
     state.set_useless_heights(useless(&HEIGHTS, info.size.1));
     state.set_useless_rates(useless(&RATES, info.fps));
-    let estimator = session.estimator.as_ref();
     let codec = estimator.and_then(Estimator::codec);
     state.set_source_codec(export_choices::codec_choice(codec));
     let bitrate = estimator.map_or(0, |estimator| estimator.bitrate(session.edit()));

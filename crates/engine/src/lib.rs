@@ -2,9 +2,11 @@
 
 mod audio_pipeline;
 mod error;
+mod gap;
 mod intake;
 mod microphone_gate;
 mod outputs;
+mod permanent;
 mod recording_file;
 mod replay;
 mod ring;

@@ -2,14 +2,13 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { UpdateStage, UpdateState } from "../update_state.slint";
 import { AppButton, ButtonKind } from "button.slint";
-import { Card, SettingRow } from "layout.slint";
+import { SettingLine } from "setting_line.slint";
 
 /// Tells whether there is a newer version, and installs it when asked to.
-export component UpdateCard inherits Card {
+export component UpdateLine inherits VerticalLayout {
     property <bool> downloads: UpdateState.stage == UpdateStage.downloading;
 
-    SettingRow {
-        icon: UpdateState.is-new ? @image-url("../icons/download.svg") : @image-url("../icons/check.svg");
+    SettingLine {
         title: UpdateState.stage == UpdateStage.checking ? Texts.get("update.checking")
             : UpdateState.stage == UpdateStage.check-failed ? Texts.get("update.check_failed")
             : UpdateState.stage == UpdateStage.latest ? Texts.get("update.latest")
@@ -32,15 +31,18 @@ export component UpdateCard inherits Card {
             clicked => { UpdateState.check(); }
         }
     }
-    if root.downloads: Rectangle {
-        height: 4px;
-        border-radius: 2px;
-        background: Theme.control;
+    if root.downloads: VerticalLayout {
+        padding-bottom: Theme.space-m;
         Rectangle {
-            x: 0px;
-            width: parent.width * UpdateState.progress;
+            height: 4px;
             border-radius: 2px;
-            background: Theme.accent;
+            background: Theme.control;
+            Rectangle {
+                x: 0px;
+                width: parent.width * UpdateState.progress;
+                border-radius: 2px;
+                background: Theme.accent;
+            }
         }
     }
 }

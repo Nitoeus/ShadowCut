@@ -28,13 +28,13 @@ const DETAIL_SIZE: f32 = 13.0;
 /// How far the text moves while it appears.
 const TEXT_WAY: f32 = 14.0;
 
-/// Colors as `0xRRGGBB`, the same as in the window.
-const BACKGROUND: u32 = 0x1b_1e24;
-const TITLE_COLOR: u32 = 0xff_ffff;
-const DETAIL_COLOR: u32 = 0xb0_b5bd;
-const SAVED: u32 = 0x6c_cb5f;
-const MARKED: u32 = 0xff_9d4d;
-const STARTED: u32 = 0xe0_4c5a;
+/// Colors as `0xRRGGBB`, the same as in the dark window.
+const BACKGROUND: u32 = 0x1d_2228;
+const TITLE_COLOR: u32 = 0xf3_f5f7;
+const DETAIL_COLOR: u32 = 0xae_b6c0;
+const SAVED: u32 = 0x62_d48b;
+const MARKED: u32 = 0xff_c83d;
+const STARTED: u32 = 0xff_5a64;
 /// How much of its color the disc behind the mark has.
 const DISC_TINT: f32 = 0.2;
 
@@ -185,7 +185,7 @@ mod tests {
         assert_eq!(pixels[middle + width - 1], 0);
         // The mark and the title have their full color somewhere.
         assert!(pixels.contains(&(0xff00_0000 | SAVED)));
-        assert!(pixels.contains(&0xffff_ffff));
+        assert!(pixels.contains(&(0xff00_0000 | TITLE_COLOR)));
     }
 
     #[test]

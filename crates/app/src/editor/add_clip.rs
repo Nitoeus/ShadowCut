@@ -108,13 +108,14 @@ fn is_music(file: &Path) -> bool {
 }
 
 fn add(session: &Session, files: Vec<PathBuf>) {
-    let mut footage = session.footage().clone();
+    let before = session.footage().clone();
     let id = session.id();
     std::thread::spawn(move || {
+        let mut footage = before.clone();
         let mut added = Vec::new();
         let mut problem = None;
-        for file in files {
-            match footage.add(&file) {
+        for file in &files {
+            match footage.add(file) {
                 Ok(number) => added.push(number),
                 Err(error) => {
                     let name = file.file_name().unwrap_or_default().to_string_lossy();
@@ -124,6 +125,12 @@ fn add(session: &Session, files: Vec<PathBuf>) {
         }
         in_session(id, move |app, session| {
             if !added.is_empty() {
+                if *session.footage() != before {
+                    // Others were added meanwhile. These files come after them,
+                    // because replacing the footage would lose the others.
+                    add(session, files);
+                    return;
+                }
                 session.extend(app, footage, &added);
             }
             if let Some(problem) = problem {

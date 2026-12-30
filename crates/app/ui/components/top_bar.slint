@@ -7,22 +7,20 @@ import { Hint } from "hint.slint";
 import { Pill } from "pill.slint";
 import { TitleBarAreas } from "title_bar.slint";
 
-/// Windows 11 Fluent horizontal navigation tab with bottom Azure indicator bar.
-component FluentNavItem inherits Rectangle {
+/// Leads to a page. What marks the open one lies below all of them.
+component PageTab inherits Rectangle {
     in property <Page> page;
     in property <string> name;
     in property <image> icon;
     in property <bool> compact;
-    property <bool> selected: AppState.page == root.page;
-    property <color> icon-color: root.selected ? Theme.accent-text : touch.has-hover ? Theme.text : Theme.text-muted;
-    property <color> label-color: root.selected ? Theme.text : touch.has-hover ? Theme.text : Theme.text-muted;
+    in property <bool> selected: AppState.page == root.page;
 
-    height: 36px;
-    min-width: root.compact ? 40px : 0px;
+    height: 34px;
+    min-width: root.compact ? 44px : 0px;
     border-radius: Theme.radius;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
-    background: root.selected ? Theme.surface : touch.has-hover ? Theme.veil : transparent;
+    background: !root.selected && touch.has-hover ? Theme.veil : transparent;
     animate background { duration: Theme.quick; }
 
     accessible-role: tab;
@@ -32,24 +30,24 @@ component FluentNavItem inherits Rectangle {
     forward-focus: focus;
 
     HorizontalLayout {
-        padding-left: root.compact ? 10px : Theme.space-m;
+        padding-left: root.compact ? 13px : Theme.space-l;
         padding-right: self.padding-left;
-        spacing: 7px;
+        spacing: Theme.space-s;
         alignment: center;
         VerticalLayout {
             alignment: center;
             Image {
                 source: root.icon;
-                colorize: root.icon-color;
-                width: 16px;
-                height: 16px;
+                colorize: root.selected ? Theme.accent-text : touch.has-hover ? Theme.text : Theme.text-quiet;
+                width: 18px;
+                height: 18px;
             }
         }
         if !root.compact: Text {
             text: root.name;
-            color: root.label-color;
+            color: root.selected || touch.has-hover ? Theme.text : Theme.text-muted;
             font-size: Theme.font-body;
-            font-weight: root.selected ? 600 : 500;
+            font-weight: root.selected ? 600 : 400;
             vertical-alignment: center;
         }
     }
@@ -76,9 +74,11 @@ component FluentNavItem inherits Rectangle {
     }
 }
 
-/// What the service does now, on every page. A click saves or stops it.
+/// What the service does now. A click saves, starts or stops it. The page for
+/// recording has larger buttons for the same.
 component StatusView inherits HorizontalLayout {
     in property <bool> compact;
+    property <bool> is-elsewhere: AppState.page != Page.record;
 
     spacing: Theme.space-s;
 
@@ -92,49 +92,49 @@ component StatusView inherits HorizontalLayout {
             SettingsState.tab = SettingsState.about-tab;
             AppState.open(Page.settings);
         }
-        accessible-label: self.hint;
     }
-    if AppState.connection == Connection.offline: Pill {
+    if AppState.connection == Connection.offline && root.is-elsewhere: Pill {
         icon: @image-url("../icons/replay.svg");
         text: root.compact ? "" : Texts.get("record.off");
         hint: Texts.get("record.connect_again");
-        background: self.has-hover ? Theme.veil-hover : Theme.veil;
         clicked => { AppState.connect-again(); }
-        accessible-label: Texts.get("record.off") + ". " + self.hint;
     }
-    if AppState.replay-running: Pill {
-        icon: @image-url("../icons/replay.svg");
+    if AppState.replay-running && root.is-elsewhere: Pill {
+        dot: Theme.good;
         text: root.compact || AppState.recording ? "" : SettingsState.replay-short;
         hint: SettingsState.replay-save;
-        foreground: Theme.secondary-text;
-        background: self.has-hover ? Theme.secondary.with-alpha(0.32) : Theme.secondary-soft;
         clicked => { AppState.save-replay(); }
-        accessible-label: self.hint;
     }
-    if AppState.recording: Pill {
-        icon: @image-url("../icons/stop.svg");
+    if AppState.connection == Connection.online && !AppState.recording && root.is-elsewhere: Pill {
+        dot: Theme.danger;
+        dot-size: 13px;
+        hint: Texts.get("record.start");
+        clicked => { AppState.toggle-recording(); }
+    }
+    if AppState.recording && root.is-elsewhere: Pill {
+        dot: Theme.on-danger;
+        icon: self.has-hover ? @image-url("../icons/stop.svg") : @image-url("");
         text: AppState.recording-time;
         bold: true;
         hint: Texts.get("record.stop");
         foreground: Theme.on-danger;
         background: self.has-hover ? Theme.danger-hover : Theme.danger;
         clicked => { AppState.toggle-recording(); }
-        accessible-label: self.hint;
     }
 }
 
-/// Horizontal Fluent Native navigation bar combined with the window title bar.
+/// The names of the pages and what the service does, in the title bar.
 export component TopBar inherits Rectangle {
     /// The name of the program.
     in property <string> name;
-    /// Shows only icons in narrow windows.
-    in property <bool> compact;
+    /// Without room for them, the names of the pages are left out.
+    property <bool> compact: root.width < 800px;
 
     property <length> right-start: root.width - max(TitleBar.buttons-width, Theme.space-s) - Theme.space-s - status.width;
 
     height: TitleBar.height;
     vertical-stretch: 0;
-    background: Theme.chrome;
+    background: Theme.background;
 
     TitleBarAreas {
         middle-start: menu.x;
@@ -143,9 +143,9 @@ export component TopBar inherits Rectangle {
     }
 
     brand := HorizontalLayout {
-        x: Theme.space-l;
+        x: 20px;
         width: self.preferred-width;
-        spacing: Theme.space-s;
+        spacing: 10px;
         VerticalLayout {
             alignment: center;
             Image {
@@ -157,67 +157,64 @@ export component TopBar inherits Rectangle {
         if !root.compact: Text {
             text: root.name;
             color: Theme.text;
+            font-family: Theme.title-font;
             font-size: Theme.font-title;
             font-weight: 600;
             vertical-alignment: center;
         }
     }
-    // Centered horizontal Fluent tabs, yielding cleanly when the window narrows.
+    // In the middle of the window, for as long as both sides leave the room.
     menu := Rectangle {
-        property <length> selected-x: AppState.page == Page.record ? record.x + record.width / 2
-            : AppState.page == Page.clips ? clips.x + clips.width / 2
-            : AppState.page == Page.editor ? editor.x + editor.width / 2
-            : settings.x + settings.width / 2;
-
         x: max(brand.x + brand.width + Theme.space-m, min((root.width - self.width) / 2, root.right-start - self.width - Theme.space-m));
         y: (parent.height - self.height) / 2;
         width: tabs.preferred-width;
-        height: 36px;
+        height: 34px;
 
+        // Slides to the page that was chosen.
+        Rectangle {
+            x: AppState.page == Page.record ? record.x : AppState.page == Page.editor ? editor.x
+                : AppState.page == Page.settings ? settings.x : clips.x;
+            width: AppState.page == Page.record ? record.width : AppState.page == Page.editor ? editor.width
+                : AppState.page == Page.settings ? settings.width : clips.width;
+            border-radius: Theme.radius;
+            background: Theme.selected;
+            animate x, width { duration: Theme.calm; easing: ease-out-quart; }
+        }
         tabs := HorizontalLayout {
-            spacing: 4px;
+            spacing: 2px;
 
-            record := FluentNavItem {
+            record := PageTab {
                 page: Page.record;
                 name: Texts.get("nav.record");
                 icon: @image-url("../icons/record.svg");
                 compact: root.compact;
             }
-            clips := FluentNavItem {
+            clips := PageTab {
                 page: Page.clips;
                 name: Texts.get("nav.clips");
                 icon: @image-url("../icons/clips.svg");
                 compact: root.compact;
+                selected: AppState.page == Page.clips || AppState.page == Page.viewer;
             }
-            editor := FluentNavItem {
+            editor := PageTab {
                 page: Page.editor;
                 name: Texts.get("nav.editor");
                 icon: @image-url("../icons/scissors.svg");
                 compact: root.compact;
             }
-            settings := FluentNavItem {
+            settings := PageTab {
                 page: Page.settings;
                 name: Texts.get("nav.settings");
                 icon: @image-url("../icons/settings.svg");
                 compact: root.compact;
             }
         }
-        // Slides to the page that was chosen.
-        Rectangle {
-            x: menu.selected-x - self.width / 2;
-            y: parent.height - self.height;
-            width: 24px;
-            height: 3px;
-            border-radius: 1.5px;
-            background: Theme.accent;
-            animate x { duration: Theme.calm; easing: ease-out-quart; }
-        }
     }
     status := StatusView {
         x: root.right-start;
         y: (parent.height - self.height) / 2;
         width: self.preferred-width;
-        height: 30px;
-        compact: root.compact;
+        height: 32px;
+        compact: root.width < 940px;
     }
 }

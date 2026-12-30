@@ -16,30 +16,24 @@ export global ClipDrag {
     in property <string> title;
     in property <image> preview;
 
-    /// Where the folders are on the page. The row of folders keeps this right.
-    in-out property <length> row-x;
-    in-out property <length> row-y;
-    in-out property <length> row-width;
-    in-out property <length> row-height;
-    /// How far the row is scrolled. Negative like in every scrolled area.
-    in-out property <length> row-scroll;
-    /// The place for a new folder follows after this gap.
-    in-out property <length> new-width;
-    // Low windows need their room for the clips.
-    property <bool> is-low: AppState.window-height < 640px;
-    out property <length> tile-width: self.is-low ? 204px : 272px;
-    out property <length> tile-height: self.is-low ? 122px : 162px;
-    out property <length> tile-gap: 12px;
+    /// Where the folders are on the page. Their list keeps this right.
+    in-out property <length> list-x;
+    in-out property <length> list-y;
+    in-out property <length> list-width;
+    in-out property <length> list-height;
+    /// How far the list is scrolled. Negative like in every scrolled area.
+    in-out property <length> list-scroll;
+    /// The line above the list is for a new folder.
+    in-out property <length> new-height;
+    out property <length> folder-height: 50px;
+    out property <length> folder-gap: 2px;
 
-    property <bool> is-level: self.active && AppState.page == Page.clips
-        && self.y >= self.row-y && self.y < self.row-y + self.row-height;
-    out property <bool> over-row: self.is-level && self.x >= self.row-x && self.x < self.row-x + self.row-width;
-    property <length> new-x: self.row-x + self.row-width + self.tile-gap;
-    out property <bool> over-new: self.is-level && self.x >= self.new-x && self.x < self.new-x + self.new-width;
-    property <length> along: self.x - self.row-x - self.row-scroll;
-    /// All clips come first in the row, and are no folder.
-    property <int> place: self.over-row && mod(self.along, self.tile-width + self.tile-gap) < self.tile-width
-        ? floor(self.along / (self.tile-width + self.tile-gap)) - 1 : -1;
+    property <bool> is-beside: self.active && AppState.page == Page.clips
+        && self.x >= self.list-x && self.x < self.list-x + self.list-width;
+    out property <bool> over-list: self.is-beside && self.y >= self.list-y && self.y < self.list-y + self.list-height;
+    out property <bool> over-new: self.is-beside && self.y >= self.list-y - self.new-height && self.y < self.list-y;
+    property <int> place: self.over-list
+        ? floor((self.y - self.list-y - self.list-scroll) / (self.folder-height + self.folder-gap)) : -1;
     /// The folder below the mouse that can take the clips, or -1.
     out property <int> target: self.place < 0 || self.place >= ClipsState.games.length ? -1
         : ClipsState.games[self.place].key == ClipMenuState.source ? -1

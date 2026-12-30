@@ -23,6 +23,7 @@ impl Recorder {
             &SessionSettings {
                 video: settings.video,
                 tracks: settings.tracks.clone(),
+                left_out: Vec::new(),
                 mix_name: "All sounds".to_owned(),
                 show_cursor: settings.show_cursor,
                 replay: None,

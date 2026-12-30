@@ -1,20 +1,19 @@
 //! How the chosen pictures look: their place, colors and fades.
 
 use shadowcut_editor::{Colors, Fade, Gesture, HIGHEST_ZOOM, Item, PicturePiece, Style};
-use shadowcut_i18n::Texts;
 use slint::ComponentHandle;
 
 use super::session::Session;
 use super::settings::{LONGEST_FADE, Setting, Unit, micros, seconds};
 use crate::app::App;
-use crate::ui::{EditorState, ModuleView, PictureSettings, SettingId, SettingView};
+use crate::ui::{EditorState, PictureSettings, SettingId, SettingView};
 
 /// Ready-made colors in the order of the window. The first ones change nothing.
-const PRESETS: [(&str, Colors); 4] = [
-    ("setting.original", colors(0.0, 0.0, 0.0, 0.0)),
-    ("setting.vivid", colors(0.05, 0.15, 0.35, 0.0)),
-    ("setting.warm", colors(0.05, 0.05, 0.05, 0.4)),
-    ("setting.gray", colors(0.0, 0.1, -1.0, 0.0)),
+pub const PRESETS: [Colors; 4] = [
+    colors(0.0, 0.0, 0.0, 0.0),
+    colors(0.05, 0.15, 0.35, 0.0),
+    colors(0.05, 0.05, 0.05, 0.4),
+    colors(0.0, 0.1, -1.0, 0.0),
 ];
 
 const fn colors(brightness: f32, contrast: f32, saturation: f32, warmth: f32) -> Colors {
@@ -43,15 +42,14 @@ pub fn is_of_picture(id: SettingId) -> bool {
 }
 
 impl Session {
-    /// The pictures that the panel changes: the selected ones, or the only one.
+    /// The pictures that the panel changes: the selected ones, or the one at the
+    /// playhead.
     pub(super) fn chosen_pictures(&self) -> Vec<u32> {
         if let Some(zoom) = self.selected_zoom {
             return vec![zoom.picture];
         }
-        if self.selection.is_empty()
-            && let [only] = self.edit().pictures()
-        {
-            return vec![only.id];
+        if let Some(current) = self.current_picture() {
+            return vec![current];
         }
         let pictures = self.selection.iter().filter_map(|item| match item {
             Item::Picture(id) => Some(*id),
@@ -163,7 +161,7 @@ impl Session {
 
     pub(super) fn choose_colors(&mut self, app: &App, preset: i32) {
         let preset = usize::try_from(preset).ok();
-        if let Some((_, colors)) = preset.and_then(|index| PRESETS.get(index)) {
+        if let Some(colors) = preset.and_then(|index| PRESETS.get(index)) {
             self.restyle(app, |style| style.colors = *colors);
         }
     }
@@ -189,55 +187,20 @@ impl Session {
         let style = self.first_picture().map(|piece| piece.style);
         let style = style.unwrap_or_default();
         state.set_color_preset(preset_of(style.colors).map_or(-1, |index| index as i32));
-        state.set_place_module(place_view(&style, &view(SettingId::Size)));
-        state.set_color_module(color_view(style.colors, &texts));
-        let (appear, vanish) = (view(SettingId::Appear), view(SettingId::Vanish));
-        let has_fade = appear.can_reset || vanish.can_reset;
-        state.set_fade_module(ModuleView {
-            summary: summary(has_fade, || format!("{} / {}", appear.text, vanish.text)),
-            can_reset: has_fade,
-        });
+        state.set_has_new_colors(style.colors != Colors::default());
+        state.set_has_new_place(has_new_place(&style));
+        let fades = [SettingId::Appear, SettingId::Vanish].map(view);
+        state.set_has_fade(fades.iter().any(|fade| fade.can_reset));
     }
 }
 
 fn preset_of(colors: Colors) -> Option<usize> {
-    PRESETS.iter().position(|(_, preset)| *preset == colors)
+    PRESETS.iter().position(|preset| *preset == colors)
 }
 
-/// What a closed module shows. Nothing means that nothing was changed.
-fn summary(is_changed: bool, text: impl FnOnce() -> String) -> slint::SharedString {
-    if is_changed {
-        text().into()
-    } else {
-        Default::default()
-    }
-}
-
-fn place_view(style: &Style, size: &SettingView) -> ModuleView {
-    let (turns, is_mirrored) = style.orientation();
-    let mut parts = Vec::new();
-    if size.can_reset {
-        parts.push(size.text.to_string());
-    }
-    if turns > 0 {
-        parts.push(format!("{}°", i32::from(turns) * 90));
-    }
-    if is_mirrored {
-        parts.push("↔".to_owned());
-    }
-    ModuleView {
-        can_reset: !parts.is_empty(),
-        summary: parts.join(" · ").into(),
-    }
-}
-
-fn color_view(colors: Colors, texts: &Texts) -> ModuleView {
-    let is_changed = colors != Colors::default();
-    let name = preset_of(colors).map_or("setting.custom", |index| PRESETS[index].0);
-    ModuleView {
-        summary: summary(is_changed, || texts.get(name).to_string()),
-        can_reset: is_changed,
-    }
+/// Whether the picture was enlarged, turned or mirrored.
+fn has_new_place(style: &Style) -> bool {
+    style.crop.factor > 1.0 || style.orientation() != (0, false)
 }
 
 #[cfg(test)]
@@ -251,14 +214,14 @@ mod tests {
     }
 
     #[test]
-    fn sums_up_the_place() {
+    fn notices_a_new_place() {
         let mut style = Style::default();
-        let size = SettingView::default();
-        assert!(!place_view(&style, &size).can_reset);
+        assert!(!has_new_place(&style));
         style.turn();
-        style.mirror(false);
-        let view = place_view(&style, &size);
-        assert_eq!(view.summary, "90° · ↔");
-        assert!(view.can_reset);
+        assert!(has_new_place(&style));
+        style.reset_place();
+        assert!(!has_new_place(&style));
+        style.crop.enlarge(1.5, (0.5, 0.5));
+        assert!(has_new_place(&style));
     }
 }

@@ -10,12 +10,12 @@ export component IconToggle inherits Rectangle {
     in property <color> active-color: Theme.accent-text;
     callback clicked();
 
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
+    width: 28px;
+    height: 28px;
+    border-radius: Theme.radius-small;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
-    background: root.active ? root.active-color.with-alpha(0.2)
+    background: root.active ? root.active-color.with-alpha(0.18)
         : touch.has-hover ? Theme.control-hover
         : transparent;
     animate background { duration: Theme.quick; }
@@ -29,9 +29,9 @@ export component IconToggle inherits Rectangle {
 
     Image {
         source: root.icon;
-        colorize: root.active ? root.active-color : Theme.text-muted;
-        width: 16px;
-        height: 16px;
+        colorize: root.active ? root.active-color : touch.has-hover ? Theme.text : Theme.text-muted;
+        width: 17px;
+        height: 17px;
     }
 
     focus := FocusScope {

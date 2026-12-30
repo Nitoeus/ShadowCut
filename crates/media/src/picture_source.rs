@@ -70,7 +70,7 @@ impl PictureSource {
 
     pub fn load(&mut self, frame: &DecodedFrame) -> Result<()> {
         let (texture, layer) = frame.texture();
-        let size = frame.size();
+        let size = frame.stored_size();
         let target = self.prepare(size)?;
         copy_picture(&self.context, &texture, layer, &target, size);
         Ok(())

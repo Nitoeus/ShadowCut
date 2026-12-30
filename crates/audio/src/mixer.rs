@@ -7,6 +7,9 @@ const STEREO: usize = CHANNELS as usize;
 
 /// Timestamps this close to the expected position count as continuous sound.
 const JITTER_FRAMES: i64 = SAMPLE_RATE as i64 / 50;
+/// Sound is only further ahead than this after the computer slept. Room for all
+/// that time would need more than a gigabyte per hour.
+const LONGEST_LEAD: i64 = SAMPLE_RATE as i64 * 30;
 
 /// Converts a time to a position on a track that starts at `start`.
 /// Sound from before the start gets a negative position.
@@ -56,8 +59,12 @@ pub struct TrackMixer {
 }
 
 impl TrackMixer {
-    /// Adds sound at a position. Parts that were already taken are dropped.
+    /// Adds sound at a position. Parts that were already taken are dropped, and
+    /// so is sound from long after the last part that was taken.
     pub fn add(&mut self, position: i64, samples: &[f32]) {
+        if position - self.base > LONGEST_LEAD {
+            return;
+        }
         let late = usize::try_from(self.base - position).unwrap_or(0) * STEREO;
         let Some(samples) = samples.get(late..).filter(|rest| !rest.is_empty()) else {
             return;
@@ -143,6 +150,17 @@ mod tests {
         assert_eq!(taken(&mut mixer, 3), [0.3, 0.3]);
         mixer.add(0, &[0.9; 2]);
         assert_eq!(taken(&mut mixer, 4), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn makes_no_room_for_the_time_asleep() {
+        let mut mixer = TrackMixer::default();
+        let hour = 3600 * i64::from(SAMPLE_RATE);
+        mixer.add(hour, &[0.5; 2]);
+        assert!(mixer.pending.is_empty());
+        // Sound that waits because the computer is busy is kept.
+        mixer.add(10 * i64::from(SAMPLE_RATE), &[0.5; 2]);
+        assert!(!mixer.pending.is_empty());
     }
 
     #[test]

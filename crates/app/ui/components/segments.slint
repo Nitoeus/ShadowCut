@@ -10,10 +10,10 @@ component Segment inherits Rectangle {
 
     opacity: root.enabled ? 1 : 0.4;
 
-    border-radius: Theme.radius - 2px;
+    border-radius: Theme.radius-small;
     border-width: focus.has-focus ? 2px : 0px;
     border-color: Theme.focus;
-    background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.control : transparent;
+    background: root.selected ? Theme.control : touch.has-hover ? Theme.veil : transparent;
     animate background { duration: Theme.quick; }
 
     accessible-role: tab;
@@ -25,16 +25,16 @@ component Segment inherits Rectangle {
 
     min-width: root.even ? 0px : content.min-width;
     preferred-width: root.even ? 0px : content.preferred-width;
-    horizontal-stretch: root.even ? 1 : 0;
+    horizontal-stretch: 1;
 
     content := HorizontalLayout {
-        padding-left: root.even ? Theme.space-xs : Theme.space-m;
+        padding-left: root.even ? 2px : 12px;
         padding-right: self.padding-left;
         Text {
             text: root.text;
-            color: root.selected ? Theme.accent-text : Theme.text-muted;
-            font-size: Theme.font-body;
-            font-weight: 600;
+            color: root.selected ? Theme.text : Theme.text-muted;
+            font-size: 13px;
+            font-weight: root.selected ? 600 : 400;
             vertical-alignment: center;
             horizontal-alignment: center;
         }
@@ -56,7 +56,8 @@ component Segment inherits Rectangle {
     }
 }
 
-/// Switches between a few views. The owner changes `index` after `chosen`.
+/// Switches between a few views or values. The owner changes `index` after
+/// `chosen`. An index outside of the options chooses none.
 export component Segments inherits Rectangle {
     in property <[string]> options;
     in property <int> index;
@@ -66,11 +67,11 @@ export component Segments inherits Rectangle {
     in property <bool> even;
     callback chosen(index: int);
 
-    height: Theme.control-height;
+    height: 34px;
     horizontal-stretch: root.even ? 1 : 0;
     vertical-stretch: 0;
-    border-radius: Theme.radius;
-    background: Theme.surface;
+    border-radius: 10px;
+    background: Theme.well;
 
     HorizontalLayout {
         padding: 3px;

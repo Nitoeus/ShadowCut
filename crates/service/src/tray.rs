@@ -22,6 +22,7 @@ use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::controller::Controller;
 use crate::overlay::Overlay;
+use crate::system_events;
 
 const ICON_ID: u32 = 1;
 /// The folder of clips without a game.
@@ -76,7 +77,7 @@ impl Tray {
         };
         unsafe { RegisterClassW(&class) };
         // A hidden normal window, because message-only windows are not told when
-        // the taskbar restarts.
+        // the taskbar restarts or Windows ends.
         let window = unsafe {
             CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
@@ -95,6 +96,7 @@ impl Tray {
         }?;
         let icon = unsafe { LoadIconW(Some(instance.into()), ICON_RESOURCE) }
             .context("the program icon is missing")?;
+        system_events::listen(window, Arc::clone(&controller));
         TRAY.set(Some(TrayState {
             controller,
             icon,
@@ -353,6 +355,9 @@ unsafe extern "system" fn window_proc(
         }
         WM_DESTROY => unsafe { PostQuitMessage(0) },
         _ => {
+            if let Some(answer) = system_events::answer(window, message, wparam) {
+                return answer;
+            }
             if with_tray(|tray| tray.taskbar_created) == Some(message) {
                 with_tray(|tray| tray.show_icon(window));
             }

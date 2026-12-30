@@ -53,7 +53,8 @@ impl PictureScaler {
         target: &GpuFrame,
     ) -> Result<()> {
         let _exclusive = Exclusive::new(&self.context)?;
-        if area == Area::WHOLE && look == Look::default() && frame.size() == self.size {
+        let look = look.after_turns(frame.turns());
+        if area == Area::WHOLE && look == Look::default() && frame.stored_size() == self.size {
             let (texture, layer) = frame.texture();
             copy_picture(&self.context, &texture, layer, &target.texture(), self.size);
             return Ok(());

@@ -1,0 +1,304 @@
+import { Brightness, Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { ClipsState } from "../state.slint";
+import { LookState } from "../look_state.slint";
+import { Hint } from "hint.slint";
+import { Group, PartTitle, SettingLine, SwitchLine } from "setting_line.slint";
+import { Segments } from "segments.slint";
+
+/// A tiny window. The cards show both themes at the same time, so its colors
+/// cannot come from the one that is used.
+component TinyWindow inherits Rectangle {
+    in property <bool> dark;
+
+    background: root.dark ? #0d0f12 : #e8ecf1;
+    clip: true;
+    Rectangle {
+        x: 12px;
+        y: 16px;
+        width: 40px;
+        height: 8px;
+        border-radius: 4px;
+        background: root.dark ? Theme.accent-dark : Theme.accent-light;
+    }
+    for i in 2: Rectangle {
+        x: 12px;
+        y: 33px + i * 13px;
+        width: 40px;
+        height: 6px;
+        border-radius: 3px;
+        background: root.dark ? #333a44 : #d5dce4;
+    }
+    Rectangle {
+        x: 60px;
+        y: 10px;
+        width: root.width - self.x;
+        height: root.height - self.y;
+        border-top-left-radius: 9px;
+        background: root.dark ? #14171b : #f7f9fb;
+        for i in 4: Rectangle {
+            property <length> room: (parent.width - 28px) / 2;
+
+            x: 10px + mod(i, 2) * (self.room + 8px);
+            y: 9px + floor(i / 2) * 50px;
+            width: self.room;
+            height: 42px;
+            border-radius: 6px;
+            background: root.dark ? #282e36 : #e1e6ec;
+            clip: true;
+            // The clips of the user make it look familiar.
+            Image {
+                width: 100%;
+                height: 100%;
+                source: ClipsState.recent[i].preview;
+                image-fit: cover;
+            }
+        }
+    }
+}
+
+component BrightnessCard inherits Rectangle {
+    in property <Brightness> brightness;
+    in property <string> name;
+
+    property <bool> selected: LookState.brightness == root.brightness;
+
+    function choose() {
+        LookState.brightness = root.brightness;
+        LookState.changed();
+    }
+
+    height: 162px;
+
+    accessible-role: radio-button;
+    accessible-label: root.name;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.choose(); }
+    forward-focus: focus;
+
+    if root.selected || focus.has-focus: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: root.width + 8px;
+        height: root.height + 8px;
+        border-radius: Theme.radius-large + 4px;
+        border-width: 2px;
+        border-color: focus.has-focus ? Theme.focus : Theme.accent;
+    }
+    Rectangle {
+        border-radius: Theme.radius-large;
+        background: touch.has-hover ? Theme.control : Theme.layer;
+        clip: true;
+        VerticalLayout {
+            HorizontalLayout {
+                height: 118px;
+                if root.brightness != Brightness.dark: TinyWindow { horizontal-stretch: 1; }
+                if root.brightness != Brightness.light: TinyWindow {
+                    horizontal-stretch: 1;
+                    dark: true;
+                }
+            }
+            HorizontalLayout {
+                padding-left: 15px;
+                padding-right: 13px;
+                Text {
+                    text: root.name;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: root.selected ? 600 : 400;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                if root.selected: VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/check.svg");
+                        colorize: Theme.accent-text;
+                        width: 18px;
+                        height: 18px;
+                    }
+                }
+            }
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.choose();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.choose(); }
+    }
+}
+
+component ColorButton inherits Rectangle {
+    in property <int> index;
+    in property <color> tint;
+    in property <string> name;
+
+    property <bool> selected: LookState.accent == root.index;
+
+    function choose() {
+        LookState.accent = root.index;
+        LookState.changed();
+    }
+
+    width: 36px;
+    height: 36px;
+
+    accessible-role: radio-button;
+    accessible-label: root.name;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.choose(); }
+    forward-focus: focus;
+
+    if root.selected || focus.has-focus: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        border-width: 2px;
+        border-color: focus.has-focus ? Theme.focus : root.tint;
+    }
+    Rectangle {
+        border-radius: 18px;
+        background: touch.has-hover ? root.tint.mix(Theme.text, 0.86) : root.tint;
+        if root.selected: Image {
+            source: @image-url("../icons/check.svg");
+            colorize: Theme.on-accent;
+            width: 18px;
+            height: 18px;
+        }
+    }
+    focus := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") {
+                root.choose();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Hint.hide();
+            root.choose();
+        }
+        changed has-hover => {
+            Hint.hover(self.has-hover, root.name, root.absolute-position.x + root.width / 2, root.absolute-position.y, root.height);
+        }
+    }
+}
+
+export component LookSettings inherits VerticalLayout {
+    property <[string]> color-names: [
+        Texts.get("look.windows_color"),
+        Texts.get("look.teal"),
+        Texts.get("look.green"),
+        Texts.get("look.orange"),
+        Texts.get("look.red"),
+        Texts.get("look.pink"),
+        Texts.get("look.violet"),
+    ];
+
+    property <length> card-width: (root.width - 2 * Theme.space-l) / 3;
+
+    alignment: start;
+    PartTitle { text: Texts.get("look.theme"); }
+    Rectangle {
+        height: 162px;
+        BrightnessCard {
+            x: 0;
+            width: root.card-width;
+            brightness: Brightness.windows;
+            name: Texts.get("look.windows");
+        }
+        BrightnessCard {
+            x: root.card-width + Theme.space-l;
+            width: root.card-width;
+            brightness: Brightness.light;
+            name: Texts.get("look.light");
+        }
+        BrightnessCard {
+            x: 2 * (root.card-width + Theme.space-l);
+            width: root.card-width;
+            brightness: Brightness.dark;
+            name: Texts.get("look.dark");
+        }
+    }
+
+    PartTitle { text: Texts.get("look.color"); }
+    Group {
+        SettingLine {
+            title: Texts.get("look.accent");
+            hint: Texts.get("look.accent_hint");
+            control-width: 340px;
+            HorizontalLayout {
+                alignment: end;
+                spacing: 14px;
+                for tint[i] in LookState.accents: ColorButton {
+                    index: i;
+                    tint: tint;
+                    name: root.color-names[i];
+                }
+            }
+        }
+        SwitchLine {
+            title: Texts.get("settings.game_colors");
+            hint: Texts.get("settings.game_colors_hint");
+            on: LookState.game-colors;
+            toggled(on) => {
+                LookState.game-colors = on;
+                LookState.changed();
+            }
+        }
+    }
+
+    PartTitle { text: Texts.get("nav.clips"); }
+    Group {
+        SettingLine {
+            title: Texts.get("look.card_size");
+            control-width: 300px;
+            Segments {
+                horizontal-stretch: 1;
+                even: true;
+                options: [Texts.get("look.small"), Texts.get("look.medium"), Texts.get("look.large")];
+                index: LookState.card-size;
+                chosen(index) => {
+                    LookState.card-size = index;
+                    LookState.changed();
+                }
+            }
+        }
+        SwitchLine {
+            title: Texts.get("settings.live_previews");
+            hint: Texts.get("settings.live_previews_hint");
+            on: LookState.live-previews;
+            toggled(on) => {
+                LookState.live-previews = on;
+                LookState.changed();
+            }
+        }
+        SwitchLine {
+            title: Texts.get("settings.online_pictures");
+            hint: Texts.get("settings.online_pictures_hint");
+            on: LookState.online-pictures;
+            toggled(on) => {
+                LookState.online-pictures = on;
+                LookState.changed();
+            }
+        }
+    }
+}

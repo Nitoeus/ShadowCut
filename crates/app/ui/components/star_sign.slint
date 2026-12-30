@@ -11,7 +11,7 @@ export component StarSign inherits Rectangle {
     width: 26px;
     height: 26px;
     border-radius: 13px;
-    background: touch.has-hover ? Theme.badge.with-alpha(1) : Theme.badge;
+    background: touch.has-hover ? Theme.veil-hover : transparent;
 
     accessible-role: checkbox;
     accessible-label: Texts.get("clips.favourite") + ": " + root.title;
@@ -21,7 +21,7 @@ export component StarSign inherits Rectangle {
 
     Image {
         source: root.on ? @image-url("../icons/star-filled.svg") : @image-url("../icons/star.svg");
-        colorize: root.on ? Theme.star : Theme.on-badge;
+        colorize: root.on ? Theme.star-text : Theme.text-muted;
         width: 16px;
         height: 16px;
     }

@@ -17,15 +17,29 @@ pub fn find(app: &App) {
     });
 }
 
+/// The text for when the microphone is heard.
+pub fn mode_key(mode: MicrophoneMode) -> &'static str {
+    match mode {
+        MicrophoneMode::Off => "microphone.off",
+        MicrophoneMode::AlwaysOn => "microphone.always_on",
+        MicrophoneMode::PushToTalk => "microphone.push_to_talk",
+        MicrophoneMode::Toggle => "microphone.toggle",
+    }
+}
+
 impl Choices<'_> {
     pub fn microphone_modes(&self) -> Vec<Entry> {
         [
-            ("microphone.off", MicrophoneMode::Off),
-            ("microphone.always_on", MicrophoneMode::AlwaysOn),
-            ("microphone.push_to_talk", MicrophoneMode::PushToTalk),
-            ("microphone.toggle", MicrophoneMode::Toggle),
+            MicrophoneMode::Off,
+            MicrophoneMode::AlwaysOn,
+            MicrophoneMode::PushToTalk,
+            MicrophoneMode::Toggle,
         ]
-        .map(|(key, mode)| self.text(key, |settings| settings.audio.microphone = mode))
+        .map(|mode| {
+            self.text(mode_key(mode), |settings| {
+                settings.audio.set_microphone(mode);
+            })
+        })
         .into()
     }
 

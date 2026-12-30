@@ -1,4 +1,5 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use shadowcut_platform::{During, keep_com_loaded};
@@ -8,6 +9,7 @@ use windows::Graphics::Capture::{
 };
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
+use windows::Graphics::SizeInt32;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Graphics::Dxgi::IDXGIDevice;
 use windows::Win32::System::WinRT::Direct3D11::{
@@ -22,6 +24,7 @@ use crate::gpu::GpuDevice;
 
 /// Frames Windows may queue while the receiver holds on to earlier ones.
 const SPARE_FRAMES: i32 = 3;
+const PIXEL_FORMAT: DirectXPixelFormat = DirectXPixelFormat::B8G8R8A8UIntNormalized;
 
 #[derive(Clone, Copy, Debug)]
 pub struct CaptureOptions {
@@ -50,11 +53,43 @@ impl Drop for Frame {
     }
 }
 
+/// Hands frames on, and keeps the buffers as large as the monitor.
+struct Receiver<F> {
+    device: IDirect3DDevice,
+    buffers: i32,
+    size: SizeInt32,
+    on_frame: F,
+}
+
+// SAFETY: the D3D11 device behind this one is created with multithread
+// protection, and the object itself belongs to no thread.
+unsafe impl<F: Send> Send for Receiver<F> {}
+
+impl<F: FnMut(Frame)> Receiver<F> {
+    fn receive(&mut self, pool: &Direct3D11CaptureFramePool) -> windows::core::Result<()> {
+        let buffer = pool.TryGetNextFrame()?;
+        let size = buffer.ContentSize()?;
+        if size == self.size {
+            (self.on_frame)(unpack(buffer)?);
+            return Ok(());
+        }
+        // The resolution changed, but this frame still has the old size and
+        // would be cut off or partly empty. The next one fits again.
+        buffer.Close()?;
+        pool.Recreate(&self.device, PIXEL_FORMAT, self.buffers, size)?;
+        self.size = size;
+        Ok(())
+    }
+}
+
 /// Captures a monitor until dropped.
 pub struct CaptureSession {
+    item: GraphicsCaptureItem,
     session: GraphicsCaptureSession,
     pool: Direct3D11CaptureFramePool,
     frame_arrived: i64,
+    closed: i64,
+    has_monitor: Arc<AtomicBool>,
 }
 
 impl CaptureSession {
@@ -74,35 +109,42 @@ impl CaptureSession {
 
         let item = capture_item(display).during("select the monitor")?;
         let device = winrt_device(gpu).during("share the graphics card with capture")?;
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-            &device,
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            SPARE_FRAMES + options.held_frames as i32,
-            item.Size().during("read the monitor size")?,
-        )
-        .during("create the capture buffer")?;
+        let size = item.Size().during("read the monitor size")?;
+        let buffers = SPARE_FRAMES + options.held_frames as i32;
+        let pool =
+            Direct3D11CaptureFramePool::CreateFreeThreaded(&device, PIXEL_FORMAT, buffers, size)
+                .during("create the capture buffer")?;
 
-        let on_frame = Mutex::new(on_frame);
+        let receiver = Mutex::new(Receiver {
+            device,
+            buffers,
+            size,
+            on_frame,
+        });
         let handler =
             TypedEventHandler::<Direct3D11CaptureFramePool, IInspectable>::new(move |pool, _| {
                 let Some(pool) = pool.as_ref() else {
                     return Ok(());
                 };
                 // Taking the frame under the lock keeps frames in order.
-                let mut on_frame = on_frame.lock().unwrap_or_else(PoisonError::into_inner);
-                on_frame(unpack(pool.TryGetNextFrame()?)?);
-                Ok(())
+                let mut receiver = receiver.lock().unwrap_or_else(PoisonError::into_inner);
+                receiver.receive(pool)
             });
         let frame_arrived = pool
             .FrameArrived(&handler)
             .during("listen for captured frames")?;
+        let has_monitor = Arc::new(AtomicBool::new(true));
+        let closed = watch_monitor(&item, &has_monitor).during("listen for the monitor's end")?;
         let session = pool
             .CreateCaptureSession(&item)
             .during("create the capture session")?;
         let capture = Self {
+            item,
             session,
             pool,
             frame_arrived,
+            closed,
+            has_monitor,
         };
 
         capture
@@ -118,11 +160,17 @@ impl CaptureSession {
         capture.session.StartCapture().during("start capturing")?;
         Ok(capture)
     }
+
+    /// Turns false when the monitor is gone, after which no frame comes anymore.
+    pub fn is_running(&self) -> bool {
+        self.has_monitor.load(Ordering::Relaxed)
+    }
 }
 
 impl Drop for CaptureSession {
     fn drop(&mut self) {
         // Nothing useful can be done if Windows already closed the session.
+        let _ = self.item.RemoveClosed(self.closed);
         let _ = self.pool.RemoveFrameArrived(self.frame_arrived);
         let _ = self.session.Close();
         let _ = self.pool.Close();
@@ -138,6 +186,21 @@ fn is_supported() -> windows::core::Result<bool> {
 fn capture_item(display: &Display) -> windows::core::Result<GraphicsCaptureItem> {
     let interop = factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
     unsafe { interop.CreateForMonitor(display.monitor) }
+}
+
+/// Clears the flag when Windows ends the capture, because the monitor was
+/// unplugged or turned off.
+fn watch_monitor(
+    item: &GraphicsCaptureItem,
+    has_monitor: &Arc<AtomicBool>,
+) -> windows::core::Result<i64> {
+    let has_monitor = Arc::clone(has_monitor);
+    item.Closed(
+        &TypedEventHandler::<GraphicsCaptureItem, IInspectable>::new(move |_, _| {
+            has_monitor.store(false, Ordering::Relaxed);
+            Ok(())
+        }),
+    )
 }
 
 fn winrt_device(gpu: &GpuDevice) -> windows::core::Result<IDirect3DDevice> {

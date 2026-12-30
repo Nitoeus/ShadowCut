@@ -1,24 +1,23 @@
 import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
-import { AddClipState, EditorState, ExportState } from "../editor_state.slint";
+import { AddClipState, EditorState } from "../editor_state.slint";
 import { Slider } from "slider.slint";
 import { ToolButton } from "tool_button.slint";
 
-/// A slider in the middle of its row, with a small picture that explains it and
-/// its value behind it.
+/// A slider in the middle of its row, with a small picture that explains it.
 component ToolSlider inherits HorizontalLayout {
     in property <image> icon;
-    in property <length> slider-width;
     in property <float> value;
     in property <float> maximum: 1;
     in property <float> normal: -1;
     in property <string> label;
     /// The value for the user, or empty without room for it.
     in property <string> value-text;
-    in property <color> tint: Theme.accent;
     callback changed-to(value: float);
     callback released();
 
+    padding-left: Theme.space-s;
+    padding-right: Theme.space-s;
     spacing: Theme.space-xs;
     horizontal-stretch: 0;
     VerticalLayout {
@@ -26,26 +25,25 @@ component ToolSlider inherits HorizontalLayout {
         Image {
             source: root.icon;
             colorize: Theme.text-muted;
-            width: 16px;
-            height: 16px;
+            width: 17px;
+            height: 17px;
         }
     }
     VerticalLayout {
         alignment: center;
         Slider {
-            width: root.slider-width;
+            width: 96px;
             value: root.value;
             maximum: root.maximum;
             normal: root.normal;
             label: root.label;
-            tint: root.tint;
             changed-to(value) => { root.changed-to(value); }
             released => { root.released(); }
         }
     }
     // Equally wide for all values, so nothing moves with the slider.
     if root.value-text != "": Text {
-        width: 36px;
+        width: 38px;
         text: root.value-text;
         color: Theme.text-muted;
         font-size: Theme.font-small;
@@ -56,50 +54,13 @@ component ToolSlider inherits HorizontalLayout {
 
 /// Tools that belong together, on a surface of their own.
 component ToolGroup inherits Rectangle {
-    /// Without room, only the tools themselves are left.
-    in property <bool> is-narrow;
-
-    border-radius: Theme.radius-group;
-    background: root.is-narrow ? transparent : Theme.veil;
-    border-width: root.is-narrow ? 0px : 1px;
-    border-color: Theme.line-soft;
+    border-radius: 11px;
+    background: Theme.raised;
+    horizontal-stretch: 0;
     HorizontalLayout {
-        padding: root.is-narrow ? 0px : 2px;
-        spacing: 1px;
+        padding: 2px;
+        spacing: 2px;
         @children
-    }
-}
-
-/// How large the new file will be. Leads to what decides that.
-component ExportSize inherits ToolGroup {
-    accessible-role: button;
-    accessible-label: Texts.get("export.estimate") + ": " + ExportState.estimated-size;
-    accessible-action-default => { ExportState.open-options(); }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { ExportState.open-options(); }
-        HorizontalLayout {
-            padding-left: Theme.space-s;
-            padding-right: Theme.space-s;
-            spacing: 6px;
-            VerticalLayout {
-                alignment: center;
-                Image {
-                    source: @image-url("../icons/export.svg");
-                    colorize: touch.has-hover ? Theme.text : Theme.text-muted;
-                    width: 16px;
-                    height: 16px;
-                }
-            }
-            Text {
-                text: ExportState.estimated-size;
-                color: Theme.text;
-                font-size: Theme.font-small;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-        }
     }
 }
 
@@ -109,115 +70,87 @@ export component TimelineTools inherits HorizontalLayout {
     in property <bool> has-sliders;
     property <bool> has-zoom: EditorState.selected-zoom >= 0;
     property <bool> has-selection: EditorState.selected-count > 0;
-    property <bool> only-icons: root.width < 1110px;
+    property <bool> has-names: root.width >= (root.has-sliders ? 1120px : 920px);
     property <bool> is-narrow: root.width < 640px;
-    property <length> slider: root.is-narrow ? 36px : 84px;
-    /// How many times closer than the whole timeline.
-    property <float> closeness: 1 / max(0.0001, EditorState.view-size);
-
-    pure function times(factor: float) -> string {
-        return (factor < 10 ? round(factor * 10) / 10 : round(factor)) + "×";
-    }
 
     alignment: space-between;
+    spacing: Theme.space-s;
 
     HorizontalLayout {
-        spacing: root.is-narrow ? 1px : Theme.space-s;
+        spacing: root.is-narrow ? Theme.space-xs : Theme.space-s;
         ToolGroup {
-            is-narrow: root.is-narrow;
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/undo.svg");
-                name: Texts.get("editor.undo");
-                label: Texts.get("editor.undo");
+                label: Texts.get("editor.undo") + " (Ctrl + Z)";
                 enabled: EditorState.can-undo;
                 clicked => { EditorState.undo(); }
             }
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/redo.svg");
-                name: Texts.get("editor.redo");
-                label: Texts.get("editor.redo");
+                label: Texts.get("editor.redo") + " (Ctrl + Y)";
                 enabled: EditorState.can-redo;
                 clicked => { EditorState.redo(); }
             }
         }
         ToolGroup {
-            is-narrow: root.is-narrow;
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/split.svg");
-                name: Texts.get("editor.split");
-                label: Texts.get("editor.split");
-                filled: true;
+                name: root.has-names ? Texts.get("editor.split") : "";
+                label: Texts.get("editor.split") + " (S)";
                 clicked => { EditorState.split-here(); }
             }
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/delete-left.svg");
-                name: Texts.get("tool.delete_left");
-                label: Texts.get("editor.delete_left");
+                label: Texts.get("editor.delete_left") + " (Q)";
                 clicked => { EditorState.delete-side(false); }
             }
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/delete-right.svg");
-                name: Texts.get("tool.delete_right");
-                label: Texts.get("editor.delete_right");
+                label: Texts.get("editor.delete_right") + " (W)";
                 clicked => { EditorState.delete-side(true); }
             }
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/delete.svg");
-                name: Texts.get("clips.delete");
                 label: root.has-zoom ? Texts.get("editor.zoom_remove") : Texts.get("editor.delete");
                 enabled: root.has-zoom || root.has-selection;
                 clicked => { EditorState.delete-selection(); }
             }
         }
         ToolGroup {
-            is-narrow: root.is-narrow;
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/closer.svg");
-                name: Texts.get("tool.zoom");
-                label: Texts.get("editor.zoom_add");
+                name: root.has-names ? Texts.get("tool.zoom") : "";
+                label: Texts.get("editor.zoom_add") + " (Z)";
                 clicked => { EditorState.add-zoom(); }
             }
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/add.svg");
-                name: Texts.get("editor.add_clip");
+                name: root.has-names ? self.label : "";
                 label: Texts.get("editor.add_clip");
                 clicked => { AddClipState.open(); }
             }
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/music.svg");
-                name: Texts.get("editor.add_music");
+                name: root.has-names ? self.label : "";
                 label: Texts.get("editor.add_music");
                 clicked => { EditorState.add-music(); }
             }
         }
     }
     HorizontalLayout {
-        spacing: root.is-narrow ? 1px : Theme.space-s;
-        if !root.is-narrow && !ExportState.sound-only && ExportState.estimated-size != "": ExportSize { }
+        spacing: root.is-narrow ? Theme.space-xs : Theme.space-s;
         if root.has-sliders && root.has-zoom: ToolSlider {
             icon: @image-url("../icons/closer.svg");
-            slider-width: root.slider;
             // Starts at the original size.
             value: EditorState.zoom-factor - 1;
             maximum: 4;
-            tint: Theme.zoom;
             label: Texts.get("editor.zoom_factor");
-            value-text: root.is-narrow ? "" : root.times(EditorState.zoom-factor);
+            value-text: root.is-narrow ? "" : EditorState.zooms[EditorState.selected-zoom].label;
             changed-to(value) => { EditorState.set-zoom(value + 1); }
             released => { EditorState.gesture-done(); }
         }
         if root.has-sliders && !root.has-zoom && root.has-selection && EditorState.has-sounds: ToolSlider {
             icon: EditorState.piece-volume > 0 ? @image-url("../icons/sound.svg") : @image-url("../icons/muted.svg");
-            slider-width: root.slider;
             value: EditorState.piece-volume;
             maximum: 2;
             normal: 1;
@@ -227,41 +160,31 @@ export component TimelineTools inherits HorizontalLayout {
             released => { EditorState.gesture-done(); }
         }
         ToolGroup {
-            is-narrow: root.is-narrow;
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/link.svg");
-                name: Texts.get("tool.link");
-                label: EditorState.is-linked ? Texts.get("editor.unlink") : Texts.get("editor.link");
+                label: (EditorState.is-linked ? Texts.get("editor.unlink") : Texts.get("editor.link")) + " (K)";
                 is-switch: true;
                 active: EditorState.is-linked;
                 clicked => { EditorState.toggle-link(); }
             }
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/magnet.svg");
-                name: Texts.get("tool.magnet");
-                label: EditorState.is-magnetic ? Texts.get("editor.magnet_off") : Texts.get("editor.magnet");
+                label: (EditorState.is-magnetic ? Texts.get("editor.magnet_off") : Texts.get("editor.magnet")) + " (N)";
                 is-switch: true;
                 active: EditorState.is-magnetic;
                 clicked => { EditorState.toggle-magnet(); }
             }
         }
         ToolGroup {
-            is-narrow: root.is-narrow;
             ToolButton {
-                only-icon: root.only-icons;
                 icon: @image-url("../icons/fit.svg");
-                name: Texts.get("tool.fit");
-                label: Texts.get("editor.fit");
+                label: Texts.get("editor.fit") + " (Shift + Z)";
                 clicked => { EditorState.fit(); }
             }
             if !root.is-narrow: ToolSlider {
                 icon: @image-url("../icons/zoom-in.svg");
-                slider-width: 76px;
                 value: EditorState.scale;
                 label: Texts.get("editor.scale");
-                value-text: root.times(root.closeness);
                 changed-to(value) => { EditorState.set-scale(value); }
             }
         }

@@ -26,13 +26,13 @@ pub struct Deletions(RefCell<Vec<Vec<Move>>>);
 /// Returns where they are in the bin, and the first problem.
 pub fn recycle_all(paths: &[PathBuf]) -> (Vec<Move>, Result<()>) {
     let (mut moves, mut first) = (Vec::new(), Ok(()));
-    for from in paths {
-        match shell::recycle(from) {
+    for (from, result) in paths.iter().zip(shell::recycle_all(paths)) {
+        match result {
             Ok(Some(to)) => moves.push(Move {
                 from: from.clone(),
                 to,
             }),
-            // It was too large for the bin, and the user agreed.
+            // Windows asked, and the user let it go for good or kept it.
             Ok(None) => {}
             Err(error) => first = first.and(Err(error)),
         }

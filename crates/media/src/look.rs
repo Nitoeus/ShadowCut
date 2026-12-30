@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::area::Area;
+use crate::rotation::turned;
 
 /// Changes the colors of a picture. Every value goes from -1 to 1, and 0 leaves
 /// the picture as it is.
@@ -12,6 +13,32 @@ pub struct Colors {
     pub saturation: f32,
     /// Above 0 more red, below 0 more blue.
     pub warmth: f32,
+}
+
+impl Colors {
+    /// Changes a small picture like `picture_reader.hlsl` changes a video.
+    pub fn apply(self, pixels: &mut [[u8; 3]]) {
+        let look = Look {
+            colors: self,
+            ..Look::default()
+        };
+        let [exponent, contrast, saturation, warmth] = look.color_factors();
+        for pixel in pixels {
+            let [red, green, blue] = pixel.map(|channel| f32::from(channel) / 255.0);
+            let light = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+            let (cb, cr) = ((blue - light) / 1.8556, (red - light) / 1.5748);
+            let light = (light.powf(exponent) - 0.5) * contrast + 0.5;
+            let light = light.clamp(0.0, 1.0);
+            let cb = cb * contrast * saturation - warmth * light;
+            let cr = cr * contrast * saturation + warmth * light;
+            let changed = [
+                light + 1.5748 * cr,
+                light - 0.187_324 * cb - 0.468_124 * cr,
+                light + 1.8556 * cb,
+            ];
+            *pixel = changed.map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8);
+        }
+    }
 }
 
 /// How a picture is drawn: turned, with other colors, or darker.
@@ -44,11 +71,15 @@ impl Look {
     }
 
     /// The width and height after turning.
-    pub(crate) fn turned(&self, (width, height): (u32, u32)) -> (u32, u32) {
-        if self.turns % 2 == 1 {
-            (height, width)
-        } else {
-            (width, height)
+    pub(crate) fn turned(&self, size: (u32, u32)) -> (u32, u32) {
+        turned(size, self.turns)
+    }
+
+    /// The same for a picture that lies on its side, and must be turned first.
+    pub(crate) fn after_turns(self, turns: u8) -> Self {
+        Self {
+            turns: (self.turns % 4 + turns) % 4,
+            ..self
         }
     }
 
@@ -107,6 +138,55 @@ mod tests {
         assert_eq!(source(look(2, false), 0.0, 0.0), (1.0, 1.0));
         assert_eq!(source(look(3, false), 0.0, 0.0), (1.0, 0.0));
         assert_eq!(source(look(1, true), 1.0, 0.0), (0.0, 1.0));
+    }
+
+    #[test]
+    fn changes_the_colors_of_pixels() {
+        let changed = |colors: Colors| {
+            let mut pixels = [[255, 255, 255], [200, 80, 40], [0, 0, 0]];
+            colors.apply(&mut pixels);
+            pixels
+        };
+        let usual = [[255, 255, 255], [200, 80, 40], [0, 0, 0]];
+        assert_eq!(changed(Colors::default()), usual);
+        let gray = changed(Colors {
+            saturation: -1.0,
+            ..Colors::default()
+        });
+        assert!(gray.iter().all(|[r, g, b]| r == g && g == b));
+        let warm = changed(Colors {
+            warmth: 1.0,
+            ..Colors::default()
+        });
+        assert!(warm[0][0] > warm[0][2] && warm[2] == [0, 0, 0]);
+        let bright = changed(Colors {
+            brightness: 0.5,
+            ..Colors::default()
+        });
+        assert!(bright[1].iter().zip(usual[1]).all(|(new, old)| *new > old));
+    }
+
+    #[test]
+    fn turns_pictures_upright_first() {
+        for (file, chosen) in [(1, 0), (0, 3), (3, 2), (2, 255)] {
+            let look = Look {
+                turns: chosen,
+                is_mirrored: true,
+                ..Look::default()
+            };
+            // One after the other: the new look finds a position in the upright
+            // picture, and that one is somewhere in the file.
+            let upright = Look {
+                turns: file,
+                ..Look::default()
+            };
+            let (x, y) = source(look, 0.2, 0.3);
+            let (wanted, found) = (
+                source(upright, x, y),
+                source(look.after_turns(file), 0.2, 0.3),
+            );
+            assert!((wanted.0 - found.0).abs() < 1e-6 && (wanted.1 - found.1).abs() < 1e-6);
+        }
     }
 
     #[test]

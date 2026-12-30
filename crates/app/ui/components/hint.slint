@@ -40,11 +40,11 @@ export component HintView inherits Rectangle {
     if root.shown != "": Floating {
         property <length> below: Hint.y + Hint.height + 6px;
 
-        width: label.preferred-width + 2 * Theme.space-s;
-        height: 26px;
+        width: label.preferred-width + 20px;
+        height: 28px;
         x: max(Theme.space-s, min(root.width - self.width - Theme.space-s, Hint.x - self.width / 2));
         y: self.below + self.height > root.height ? Hint.y - self.height - 6px : self.below;
-        radius: 6px;
+        radius: Theme.radius-small;
         opacity: entrance.progress;
         entrance := Entrance { }
         label := Text {

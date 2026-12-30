@@ -6,15 +6,16 @@ mod version;
 
 use std::cell::Cell;
 use std::process::Command;
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, anyhow};
 use shadowcut_protocol::{Request, Response};
 use slint::ComponentHandle;
 
 use self::version::Version;
 use crate::app::{App, in_window, with_app};
-use crate::export_queue;
+use crate::leaving;
 use crate::service;
 use crate::shell;
 use crate::ui::{AppState, UpdateStage, UpdateState};
@@ -93,8 +94,7 @@ fn install(app: &App) {
         });
         return;
     }
-    let is_busy = app.ui.global::<AppState>().get_recording() || export_queue::is_busy(app);
-    if is_busy {
+    if is_busy(app) {
         app.toasts.info(app, "update.busy", "update.busy_hint");
         return;
     }
@@ -102,19 +102,53 @@ fn install(app: &App) {
     state.set_progress(0.0);
     state.set_stage(UpdateStage::Downloading);
     std::thread::spawn(move || {
-        if let Err(error) = download_and_run(version) {
-            in_window(move |app| {
-                app.ui
-                    .global::<UpdateState>()
-                    .set_stage(UpdateStage::Available);
-                app.toasts.problem(app, "update.failed", &error.to_string());
-            });
-        }
+        let result = download_and_run(version);
+        in_window(move |app| {
+            app.ui
+                .global::<UpdateState>()
+                .set_stage(UpdateStage::Available);
+            match result {
+                Ok(Obstacle::Busy) => app.toasts.info(app, "update.busy", "update.busy_hint"),
+                Ok(Obstacle::SetupEnded) => {
+                    let reason = app.texts().get("update.not_installed");
+                    app.toasts.problem(app, "update.failed", &reason);
+                }
+                Err(error) => app.toasts.problem(app, "update.failed", &error.to_string()),
+            }
+        });
     });
 }
 
-/// The installer closes this program and opens the new one.
-fn download_and_run(version: Version) -> Result<()> {
+/// Updating would end what the user is waiting for.
+fn is_busy(app: &App) -> bool {
+    app.ui.global::<AppState>().get_recording() || leaving::is_writing(app)
+}
+
+/// The same, asked from another thread. A hotkey may have started a recording that
+/// the window does not show yet.
+fn is_busy_now() -> bool {
+    let is_recording = matches!(
+        service::ask(&Request::Status),
+        Ok(Response::Status(status)) if status.recording_seconds.is_some()
+    );
+    let (sender, answer) = channel();
+    in_window(move |app| {
+        // Somebody waits for this below.
+        let _ = sender.send(is_busy(app));
+    });
+    // Without an answer, the window is closing.
+    is_recording || answer.recv().unwrap_or(true)
+}
+
+/// Why this program still runs although it should have been replaced.
+enum Obstacle {
+    Busy,
+    SetupEnded,
+}
+
+/// The installer closes this program and opens the new one, so this only returns
+/// if that did not work.
+fn download_and_run(version: Version) -> Result<Obstacle> {
     let mut last_shown = Instant::now();
     let installer = release::fetch_installer(version, |done, whole| {
         if whole == 0 || last_shown.elapsed() < PROGRESS_INTERVAL {
@@ -124,15 +158,12 @@ fn download_and_run(version: Version) -> Result<()> {
         let progress = done as f32 / whole as f32;
         in_window(move |app| app.ui.global::<UpdateState>().set_progress(progress));
     })?;
-    // A recording may have been started by its hotkey in the meantime.
-    if let Ok(Response::Status(status)) = service::ask(&Request::Status)
-        && status.recording_seconds.is_some()
-    {
-        bail!("a recording is running");
+    if is_busy_now() {
+        return Ok(Obstacle::Busy);
     }
     Command::new(&installer)
         .args(["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"])
-        .spawn()
+        .status()
         .map_err(|error| anyhow!("{}: {error}", installer.display()))?;
-    Ok(())
+    Ok(Obstacle::SetupEnded)
 }

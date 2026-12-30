@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use shadowcut_editor::{
     ClipEdit, EditorError, ExportOptions, Footage, SoundFileOptions, can_fit, export, export_sounds,
 };
+use shadowcut_i18n::Texts;
 use slint::{ModelRc, VecModel};
 
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(50);
@@ -94,6 +95,16 @@ fn run(
     job
 }
 
+/// Why a file could not be written, for the user.
+pub fn reason(error: &EditorError, texts: &Texts) -> String {
+    match error {
+        EditorError::Silent => texts.get("export.silent"),
+        EditorError::TooLong => texts.get("export.too_long"),
+        // Most of the others come from Windows, in its own language.
+        error => error.to_string(),
+    }
+}
+
 /// The largest size of the file in bytes, for a choice of the window.
 pub fn largest(choice: i32) -> Option<u64> {
     SIZES.get(choice as usize).copied().flatten()
@@ -103,4 +114,23 @@ pub fn largest(choice: i32) -> Option<u64> {
 pub fn possible(length: i64) -> ModelRc<bool> {
     let possible = SIZES.map(|size| size.is_none_or(|size| can_fit(length, size)));
     ModelRc::from(Rc::new(VecModel::from(possible.to_vec())))
+}
+
+#[cfg(test)]
+mod tests {
+    use shadowcut_i18n::Language;
+
+    use super::*;
+
+    #[test]
+    fn known_reasons_are_told_in_the_language_of_the_window() {
+        let texts = Texts::new(Language::Turkish);
+        for (error, key) in [
+            (EditorError::Silent, "export.silent"),
+            (EditorError::TooLong, "export.too_long"),
+        ] {
+            assert_eq!(reason(&error, &texts), texts.get(key));
+            assert_ne!(reason(&error, &texts), error.to_string());
+        }
+    }
 }

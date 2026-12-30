@@ -2,7 +2,9 @@ use std::time::{Duration, Instant};
 
 use shadowcut_config::Hotkey;
 
-use crate::keys::{KeyState, Keyboard, is_modifier, with_modifiers};
+use crate::keys::{
+    KeyState, Keyboard, LEFT_CTRL, RIGHT_ALT, is_alt_gr, is_modifier, with_modifiers,
+};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(10);
 const ESCAPE: u16 = 0x1B;
@@ -44,14 +46,19 @@ impl Recorder {
     /// Returns the result once there is one. The inner `None` means cancelled.
     fn update(&mut self, keys: &impl KeyState) -> Option<Option<Hotkey>> {
         self.ignored.retain(|&key| keys.is_down(key));
+        let is_real = |key: u16| key != LEFT_CTRL || !is_alt_gr(keys);
         let pressed = |wanted: fn(u16) -> bool| {
-            held(keys).find(|key| wanted(*key) && !self.ignored.contains(key))
+            held(keys).find(|key| wanted(*key) && is_real(*key) && !self.ignored.contains(key))
         };
         if let Some(key) = pressed(|key| !is_modifier(key)) {
             return Some((key != ESCAPE).then(|| with_modifiers(keys, key)));
         }
         match pressed(is_modifier) {
             Some(key) => {
+                // The left Ctrl key of AltGr is reported a little earlier.
+                if key == RIGHT_ALT && self.modifier == Some(LEFT_CTRL) {
+                    self.modifier = Some(RIGHT_ALT);
+                }
                 self.modifier.get_or_insert(key);
                 None
             }
@@ -72,7 +79,7 @@ fn held(keys: &impl KeyState) -> impl Iterator<Item = u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keys::tests::Held;
+    use crate::keys::tests::{ALT_GR, Held};
 
     const ENTER: u16 = 0x0D;
     const F8: u16 = 0x77;
@@ -113,6 +120,29 @@ mod tests {
             ..Hotkey::default()
         };
         assert_eq!(hotkey, Some(Some(expected)));
+    }
+
+    #[test]
+    fn records_alt_gr_as_the_right_alt_key() {
+        let right_alt = Hotkey {
+            key: RIGHT_ALT,
+            ..Hotkey::default()
+        };
+        assert_eq!(record(&[&[], &ALT_GR, &[]]), Some(Some(right_alt)));
+        // Both parts of it may be seen one after the other.
+        let ctrl: [u16; 2] = [CTRL, LEFT_CTRL];
+        let alt: [u16; 2] = [ALT, RIGHT_ALT];
+        let one_by_one: [&[u16]; 5] = [&[], &ctrl, &ALT_GR, &ctrl, &[]];
+        assert_eq!(record(&one_by_one), Some(Some(right_alt)));
+        assert_eq!(record(&[&[], &ALT_GR, &alt, &[]]), Some(Some(right_alt)));
+
+        let with_f8 = [&ALT_GR[..], &[F8]].concat();
+        let expected = Hotkey {
+            key: F8,
+            alt: true,
+            ..Hotkey::default()
+        };
+        assert_eq!(record(&[&[], &ALT_GR, &with_f8]), Some(Some(expected)));
     }
 
     #[test]

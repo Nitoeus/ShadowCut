@@ -6,20 +6,18 @@ import { Theme } from "../theme.slint";
 export component Floating inherits Rectangle {
     in property <length> radius: Theme.radius-large;
 
-    for layer in 5: Rectangle {
+    for layer in 6: Rectangle {
         property <length> reach: (layer + 1) * 2px;
 
         x: -self.reach;
-        y: 2px - self.reach;
+        y: 3px - self.reach;
         width: root.width + 2 * self.reach;
         height: root.height + 2 * self.reach;
         border-radius: root.radius + self.reach;
         background: Theme.shadow;
     }
     Rectangle {
-        background: Theme.surface-raised;
-        border-width: 1px;
-        border-color: Theme.line;
+        background: Theme.layer;
         border-radius: root.radius;
         clip: true;
         @children

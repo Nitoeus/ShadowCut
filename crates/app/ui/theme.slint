@@ -1,144 +1,161 @@
-import { Palette } from "std-widgets.slint";
-
 /// What a sound comes from, which decides its color.
 export enum SoundKind { game, microphone, others, app, music }
 
 /// What a clip is: saved from the replay, recorded, or cut from another one.
 export enum ClipSign { none, replay, recording, cut }
 
-/// All colors, sizes and fonts of the program. Follows Windows 11 Mica light
-/// and dark modes with Fluent Azure accents.
+/// Whether the window is light or dark.
+export enum Brightness { windows, light, dark }
+
+/// All colors, sizes and fonts of the program. Surfaces are told apart by how
+/// bright they are, never by lines.
 export global Theme {
-    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    /// How Windows looks, for as long as nothing else is chosen.
+    in property <bool> windows-is-dark: true;
+    in property <Brightness> brightness;
+    out property <bool> dark: root.brightness == Brightness.dark
+        || (root.brightness == Brightness.windows && root.windows-is-dark);
 
-    // The dark grays are neutral, without a blue tint.
-    out property <color> background: root.dark ? #141414 : #eef1f5;
-    out property <color> chrome: root.dark ? #181818 : #e6eaf0;
-    out property <color> surface: root.dark ? #121212 : #ffffff;
-    out property <color> surface-raised: root.dark ? #1a1a1a : #ffffff;
-    out property <color> control: root.dark ? #212121 : #e3e8ef;
-    out property <color> control-hover: root.dark ? #2d2d2d : #d6dde6;
-    /// Groups settings on a surface, and what can be changed inside.
-    out property <color> card: root.dark ? #1a1a1a : #f3f6fa;
-    out property <color> field: root.dark ? #252525 : #e3e8ef;
-    out property <color> field-hover: root.dark ? #323232 : #d6dde6;
-    out property <color> divider: root.dark ? #ffffff12 : #00000012;
-    /// The quiet frame of a panel, and the even quieter one of a group inside it.
-    out property <color> line: root.dark ? #ffffff11 : #2a3f5a2b;
-    out property <color> line-soft: root.dark ? #ffffff0a : #2a3f5a1a;
+    /// Behind everything, also behind the title bar.
+    out property <color> background: root.dark ? #0d0f12 : #e8ecf1;
+    /// A large area for many things, such as all clips.
+    out property <color> sheet: root.dark ? #14171b : #f7f9fb;
+    /// A card or panel on the background.
+    out property <color> surface: root.dark ? #171a1f : #ffffff;
+    /// A group on a sheet, and everything above the page, such as menus.
+    out property <color> layer: root.dark ? #1d2228 : #ffffff;
+    /// A group on a surface.
+    out property <color> raised: root.dark ? #1f242a : #eef1f5;
+    /// What is chosen on the background, such as the open page.
+    out property <color> selected: root.dark ? #1f242a : #ffffff;
+    /// Lies deeper than its surroundings, such as an empty track.
+    out property <color> well: root.dark ? #121519 : #e9edf2;
+    /// Everything that can be clicked or changed.
+    out property <color> control: root.dark ? #282e36 : #e1e6ec;
+    out property <color> control-hover: root.dark ? #333a44 : #d5dce4;
     /// Sets something apart on any background, also on a colored one.
-    out property <color> veil: root.dark ? #ffffff10 : #2a3f5a0f;
-    out property <color> veil-hover: root.dark ? #ffffff1e : #2a3f5a1c;
+    out property <color> veil: root.dark ? #ffffff12 : #1f324a12;
+    out property <color> veil-hover: root.dark ? #ffffff22 : #1f324a20;
+    /// Behind a video.
+    out property <color> stage: root.dark ? #07080a : #101317;
     /// One layer of the soft shadow below floating surfaces.
-    out property <color> shadow: root.dark ? #00000022 : #0000000c;
+    out property <color> shadow: root.dark ? #00000024 : #1222360c;
 
-    out property <color> text: root.dark ? #ffffff : #1a1c1e;
-    out property <color> text-muted: root.dark ? #b3b3b3 : #5c6168;
+    out property <color> text: root.dark ? #f3f5f7 : #14181d;
+    out property <color> text-muted: root.dark ? #aeb6c0 : #4a5461;
+    out property <color> text-quiet: root.dark ? #8b94a0 : #5f6a78;
 
-    // The open game lends its color to pages that show its clips. Both
-    // variants are already readable on the surfaces of their theme.
+    // The chosen color of buttons, already readable on the surfaces of each
+    // theme. The open game may lend its own to pages that show its clips.
+    in property <color> accent-dark: #60cdff;
+    in property <color> accent-light: #0067c0;
     in property <bool> has-game-color;
     in property <color> game-color-dark;
     in property <color> game-color-light;
     in-out property <bool> follows-game;
     property <bool> tinted: root.has-game-color && root.follows-game;
-    property <color> tint: root.dark ? root.game-color-dark : root.game-color-light;
     property <color> strongest: root.dark ? #ffffff : #000000;
 
-    out property <color> accent: root.tinted ? root.tint : root.dark ? #60cdff : #0067c0;
-    out property <color> accent-hover: root.tinted ? root.tint.mix(root.strongest, 0.85) : root.dark ? #79d5ff : #0058a6;
-    out property <color> accent-soft: root.tinted ? root.tint.with-alpha(root.dark ? 0.14 : 0.1) : root.dark ? #60cdff24 : #0067c01a;
-    /// Readable on the background, unlike the darker accent of buttons.
-    out property <color> accent-text: root.tinted ? root.tint : root.dark ? #60cdff : #005fb8;
+    out property <color> accent: root.dark ? (root.tinted ? root.game-color-dark : root.accent-dark)
+        : (root.tinted ? root.game-color-light : root.accent-light);
+    out property <color> accent-hover: root.accent.mix(root.strongest, 0.85);
+    out property <color> accent-soft: root.accent.with-alpha(root.dark ? 0.15 : 0.11);
+    out property <color> accent-text: root.accent.mix(root.strongest, 0.84);
     /// Frames what has the keyboard, also on top of the accent.
-    out property <color> focus: root.tinted ? root.tint.mix(root.strongest, 0.6) : root.dark ? #99e0ff : #004a8c;
-    out property <color> on-accent: !root.dark ? #ffffff : root.tinted ? root.tint.mix(#000000, 0.15) : #062133;
+    out property <color> focus: root.accent.mix(root.strongest, 0.6);
+    out property <color> on-accent: root.dark ? root.accent.mix(#000000, 0.15) : #ffffff;
+    out property <color> selection: root.accent.with-alpha(root.dark ? 0.22 : 0.16);
 
-    out property <color> secondary: root.dark ? #6ccb5f : #0f7b0f;
-    out property <color> secondary-soft: root.dark ? #6ccb5f24 : #0f7b0f1a;
-    out property <color> secondary-text: root.dark ? #86e07a : #0f7b0f;
-
-    out property <color> on-danger: #ffffff;
-    out property <color> danger: root.dark ? #e04c5a : #c42b1c;
-    out property <color> danger-hover: root.dark ? #eb606d : #a4262c;
-    out property <color> danger-soft: root.dark ? #e04c5a2b : #c42b1c1a;
+    /// Everything is as it should be.
+    out property <color> good: root.dark ? #62d48b : #1f9d55;
+    /// Records, or removes something.
+    out property <color> danger: root.dark ? #ff5a64 : #d92d3a;
+    out property <color> danger-hover: root.dark ? #ff7a82 : #b8232f;
+    out property <color> danger-soft: root.dark ? #ff5a642b : #d92d3a1a;
+    out property <color> danger-text: root.dark ? #ff8d94 : #c42b38;
+    out property <color> on-danger: root.dark ? #2a0508 : #ffffff;
+    /// The way Windows colors the button that closes a window.
+    out property <color> close: #c42b1c;
+    out property <color> on-close: #ffffff;
 
     /// Covers sounds that are not heard, because the picture already ended.
-    out property <color> removed: root.dark ? #121212d8 : #ffffffe0;
-    out property <color> selection: root.dark ? #60cdff33 : #0067c02e;
+    out property <color> removed: root.surface.with-alpha(0.86);
     /// The line to which an edge of the timeline jumps.
     out property <color> guide: root.accent;
-    /// A picture on the timeline before its small pictures are known.
-    out property <color> picture: root.dark ? #0d0d0d : #dce1e8;
+    /// A piece on the timeline, below its small pictures or its waveform.
+    out property <color> piece: root.dark ? #2a313a : #d3dae2;
     /// Where the picture of a clip comes closer.
-    out property <color> zoom: root.dark ? #60cdff : #0067c0;
-    out property <color> zoom-active: root.dark ? #8cdbff : #0058a6;
-    out property <color> on-zoom: root.dark ? #062133 : #ffffff;
-    /// Short texts on pictures, which do not follow the theme.
-    out property <color> badge: #111316dc;
-    out property <color> on-badge: #ffffff;
-    out property <color> badge-accent: #60cdff;
+    out property <color> zoom: root.accent;
+    out property <color> zoom-active: root.accent-hover;
+    out property <color> on-zoom: root.on-accent;
+
+    // Texts and buttons on pictures, which do not follow the theme.
+    out property <color> glass: #0c0e12bd;
+    out property <color> glass-button: #14181ed1;
+    out property <color> glass-hover: #2b323ce0;
+    out property <color> on-glass: #ffffff;
+    out property <color> on-glass-muted: #d5dbe2;
+    /// Darkens a picture below the mouse.
+    out property <color> shade: #07090c57;
+
     /// Marks favourites, on pictures and on surfaces.
     out property <color> star: #ffc83d;
+    out property <color> star-text: root.dark ? #ffc83d : #c98500;
     /// Moments that were marked during a recording.
-    out property <color> mark: root.dark ? #ff9d4d : #c2500a;
-    out property <color> mark-hover: root.dark ? #ffb87d : #9a3d05;
+    out property <color> mark: root.dark ? #ffc83d : #c98500;
+    out property <color> mark-hover: root.dark ? #ffd976 : #9c6700;
     /// Covers the page behind a dialog.
-    out property <color> scrim: #00000080;
+    out property <color> scrim: #0000008c;
 
-    /// The color of a sound on the timeline. Colors of apps are moved away from
-    /// the background, so dark or pale ones stay visible.
+    /// The color of a sound. Colors of apps are moved away from the background,
+    /// so dark or pale ones stay visible.
     public pure function sound(kind: SoundKind, brand: color) -> color {
-        return kind == SoundKind.game ? root.secondary
-            : kind == SoundKind.microphone ? (root.dark ? #e0a03a : #b45309)
-            : kind == SoundKind.others ? (root.dark ? #9aa3ad : #5c6168)
+        return kind == SoundKind.game ? (root.dark ? #6ccb5f : #2f8f22)
+            : kind == SoundKind.microphone ? (root.dark ? #e6a63c : #b46a00)
+            : kind == SoundKind.others ? (root.dark ? #9aa5b1 : #5f6a78)
             : kind == SoundKind.music ? (root.dark ? #b48cf2 : #7a45b8)
             : root.dark ? brand.mix(#ffffff, 0.8) : brand.mix(#000000, 0.8);
     }
 
-    /// The kind of a clip on its picture, which does not follow the theme.
-    public pure function kind-on-picture(kind: ClipSign) -> color {
-        return kind == ClipSign.replay ? #7cd3ff
-            : kind == ClipSign.recording ? #ff9c94
-            : kind == ClipSign.cut ? #8ee383
-            : root.on-badge;
-    }
-
-    /// The same next to a text.
+    /// The color of a clip's kind, next to a text.
     public pure function clip-kind(kind: ClipSign) -> color {
-        return root.dark ? root.kind-on-picture(kind)
-            : kind == ClipSign.replay ? #005fb8
-            : kind == ClipSign.recording ? #b3261e
-            : kind == ClipSign.cut ? #0f7b0f
+        return kind == ClipSign.replay ? (root.dark ? #60cdff : #0067c0)
+            : kind == ClipSign.recording ? (root.dark ? #ff8d94 : #c42b38)
+            : kind == ClipSign.cut ? (root.dark ? #7ddb97 : #1b7f45)
             : root.text-muted;
     }
-
-    /// Tells neighboring pieces of the timeline apart.
-    public pure function piece(tone: int) -> color {
-        return tone == 0 ? #1f6f9f : tone == 1 ? #7a4fb0 : tone == 2 ? #1d7d63 : #a3572a;
-    }
-    out property <color> on-piece: #ffffff;
 
     out property <length> space-xs: 4px;
     out property <length> space-s: 8px;
     out property <length> space-m: 12px;
     out property <length> space-l: 16px;
     out property <length> space-xl: 24px;
-    out property <length> radius: 6px;
-    /// Groups inside a panel, whose own corners are rounder.
-    out property <length> radius-group: 8px;
-    out property <length> radius-large: 10px;
-    out property <length> control-height: 34px;
-    out property <length> content-width: 760px;
-    out property <length> wide-content: 1080px;
 
-    out property <string> font: "Segoe UI";
-    out property <length> font-small: 12px;
+    /// Small parts, such as the chosen one of several.
+    out property <length> radius-small: 7px;
+    /// Buttons and fields.
+    out property <length> radius: 9px;
+    /// Groups inside a card or panel, and pictures.
+    out property <length> radius-group: 12px;
+    /// Panels.
+    out property <length> radius-large: 14px;
+    /// Large cards.
+    out property <length> radius-card: 18px;
+
+    out property <length> control-height: 36px;
+    out property <length> content-width: 760px;
+    out property <length> wide-content: 1264px;
+
+    in property <string> font: "Segoe UI";
+    in property <string> title-font: "Segoe UI";
+    out property <length> font-tiny: 12px;
+    out property <length> font-small: 12.5px;
     out property <length> font-body: 14px;
-    out property <length> font-menu: 15px;
-    out property <length> font-title: 16px;
-    out property <length> font-heading: 20px;
+    out property <length> font-button: 13.5px;
+    out property <length> font-title: 15px;
+    out property <length> font-heading: 19px;
     out property <length> font-page: 26px;
+    out property <length> font-hero: 34px;
 
     out property <duration> quick: 120ms;
     out property <duration> calm: 180ms;

@@ -60,7 +60,9 @@ impl Budget {
             bitrate == original.bitrate
                 || bitrate as f64 >= pixels * f64::from(settings.fps) * BITS_PER_PIXEL
         };
-        let mut steps = STEPS.iter().map(fitting);
+        let is_possible =
+            |settings: &VideoSettings| settings.width <= VideoCodec::H264.largest_side();
+        let mut steps = STEPS.iter().map(fitting).filter(is_possible);
         steps
             .find(is_enough)
             .unwrap_or_else(|| fitting(&STEPS[STEPS.len() - 1]))
@@ -120,6 +122,22 @@ mod tests {
         assert_eq!((shared(60, 10).height, shared(60, 10).fps), (720, 30));
         assert!(shared(180, 10).height < 540);
         assert_eq!(shared(5, 10).codec, VideoCodec::H264);
+    }
+
+    #[test]
+    fn wide_pictures_fit_into_the_encoder() {
+        let wide = VideoSettings {
+            width: 5120,
+            ..recording()
+        };
+        for megabytes in [1, 10, 100, 1000] {
+            let limited = Budget::new(10 * SECOND, megabytes * MEGABYTE)
+                .unwrap()
+                .limit(wide);
+            assert!(limited.width <= 3840 && limited.height <= 1080);
+        }
+        let large = Budget::new(5 * SECOND, 100 * MEGABYTE).unwrap();
+        assert_eq!(large.limit(wide).width, 3840);
     }
 
     #[test]

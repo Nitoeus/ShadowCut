@@ -1,0 +1,161 @@
+import { SoundKind, Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { AppState, ChoiceId, SettingsState, TrackRow } from "../state.slint";
+import { AppButton, ButtonKind } from "button.slint";
+import { Dropdown } from "dropdown.slint";
+import { Grip } from "grip.slint";
+import { Dot } from "layout.slint";
+import { ChoiceLine, Group, PartTitle, SegmentLine } from "setting_line.slint";
+import { TalkKeysLine } from "settings_keys.slint";
+import { Toggle } from "toggle.slint";
+
+/// One track, which can be pulled to another place.
+component TrackLine inherits Rectangle {
+    in property <TrackRow> track;
+    in property <int> index;
+    in property <int> count;
+    in-out property <int> follow <=> grip.follow;
+    out property <int> target: grip.target;
+
+    property <string> hint: root.track.kind == SoundKind.game ? Texts.get("audio.game_hint")
+        : root.track.kind == SoundKind.others ? Texts.get("audio.others_hint")
+        : "";
+
+    border-radius: Theme.radius;
+    background: root.target >= 0 ? Theme.control : transparent;
+
+    HorizontalLayout {
+        spacing: Theme.space-m;
+
+        grip := Grip {
+            index: root.index;
+            count: root.count;
+            name: root.track.name;
+            row-distance: root.height;
+            moved(from, to) => { SettingsState.move-track(from, to); }
+        }
+        VerticalLayout {
+            alignment: center;
+            Dot {
+                size: 10px;
+                background: root.track.on ? Theme.sound(root.track.kind, root.track.brand) : Theme.control-hover;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.track.name;
+                color: root.track.on ? Theme.text : Theme.text-muted;
+                font-size: Theme.font-body;
+                overflow: elide;
+            }
+            if root.hint != "": Text {
+                text: root.hint;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                overflow: elide;
+            }
+        }
+        if root.track.kind == SoundKind.app: VerticalLayout {
+            alignment: center;
+            AppButton {
+                kind: ButtonKind.quiet;
+                icon: @image-url("../icons/close.svg");
+                label: Texts.get("audio.remove") + ": " + root.track.name;
+                hint: Texts.get("audio.remove");
+                clicked => { SettingsState.remove-app(root.track.name); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                label: root.track.name;
+                on: root.track.on;
+                toggled(on) => { SettingsState.switch-track(root.index, on); }
+            }
+        }
+    }
+}
+
+/// The sounds of a recording in the order of its tracks.
+component TrackList inherits Rectangle {
+    property <int> follow: -1;
+    property <int> drag-from: -1;
+    property <int> drag-to: -1;
+    property <length> row-height: 52px;
+
+    height: SettingsState.tracks.length * root.row-height;
+    vertical-stretch: 0;
+    for track[i] in SettingsState.tracks: TrackLine {
+        y: i * root.row-height;
+        height: root.row-height;
+        track: track;
+        index: i;
+        count: SettingsState.tracks.length;
+        follow <=> root.follow;
+        changed target => {
+            root.drag-from = self.target >= 0 ? i : -1;
+            root.drag-to = self.target;
+        }
+    }
+    // Where the dragged track would land.
+    if root.drag-to >= 0 && root.drag-to != root.drag-from: Rectangle {
+        y: (root.drag-to > root.drag-from ? root.drag-to + 1 : root.drag-to) * root.row-height - 1.5px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+}
+
+export component SoundSettings inherits VerticalLayout {
+    alignment: start;
+    PartTitle { text: Texts.get("audio.title"); }
+    Text {
+        text: Texts.get("audio.hint");
+        color: Theme.text-muted;
+        font-size: 13px;
+        wrap: word-wrap;
+    }
+    Rectangle { height: Theme.space-m; }
+    Group {
+        TrackList { }
+        HorizontalLayout {
+            height: 54px;
+            alignment: start;
+            VerticalLayout {
+                alignment: center;
+                Dropdown {
+                    label: Texts.get("audio.add");
+                    placeholder: Texts.get("audio.add");
+                    options: SettingsState.available-apps;
+                    opened => { SettingsState.find-apps(); }
+                    chosen(index) => { SettingsState.add-app(SettingsState.available-apps[index]); }
+                }
+            }
+        }
+    }
+
+    PartTitle { text: Texts.get("audio.microphone"); }
+    Group {
+        ChoiceLine {
+            title: Texts.get("audio.microphone_device");
+            hint: SettingsState.microphone-missing ? Texts.get("microphone.missing")
+                : AppState.recording ? Texts.get("settings.after_recording")
+                : "";
+            // Names of devices are long.
+            control-width: 320px;
+            id: ChoiceId.microphone-device;
+            choice: SettingsState.microphone-device;
+            opened => { SettingsState.find-microphones(); }
+        }
+        SegmentLine {
+            title: Texts.get("audio.microphone_when");
+            id: ChoiceId.microphone;
+            choice: SettingsState.microphone;
+        }
+        if SettingsState.microphone-uses-key: TalkKeysLine {
+            title: Texts.get("audio.microphone_key");
+        }
+    }
+}

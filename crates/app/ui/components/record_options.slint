@@ -1,0 +1,110 @@
+import { SoundKind, Theme } from "../theme.slint";
+import { Texts } from "../texts.slint";
+import { AppState, ChoiceId, Page, SettingsState, ToggleId, TrackRow } from "../state.slint";
+import { Card, Dot, Heading } from "layout.slint";
+import { LinkButton } from "link_button.slint";
+import { Segments } from "segments.slint";
+import { Toggle } from "toggle.slint";
+
+/// Switches instant replay on, and chooses how much it keeps.
+export component ReplayCard inherits Card {
+    gap: 14px;
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Heading {
+                text: Texts.get("replay.title");
+                font-size: Theme.font-title;
+            }
+            Text {
+                text: SettingsState.replay-description;
+                color: Theme.text-muted;
+                font-size: Theme.font-small;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                label: Texts.get("replay.title");
+                on: SettingsState.replay-enabled;
+                toggled(on) => { SettingsState.toggle(ToggleId.replay, on); }
+            }
+        }
+    }
+    Segments {
+        even: true;
+        background: Theme.raised;
+        options: SettingsState.replay-length.options;
+        index: SettingsState.replay-length.index;
+        chosen(index) => { SettingsState.choose(ChoiceId.replay-length, index); }
+    }
+}
+
+component SoundRow inherits HorizontalLayout {
+    in property <TrackRow> track;
+    callback switched(on: bool);
+
+    property <bool> is-heard: root.track.kind == SoundKind.microphone && AppState.microphone-open;
+
+    min-height: 40px;
+    vertical-stretch: 1;
+    spacing: Theme.space-m;
+    VerticalLayout {
+        alignment: center;
+        Dot {
+            size: 10px;
+            background: root.track.on ? Theme.sound(root.track.kind, root.track.brand) : Theme.control-hover;
+        }
+    }
+    HorizontalLayout {
+        horizontal-stretch: 1;
+        Text {
+            text: root.track.short-name;
+            color: root.track.on ? Theme.text : Theme.text-muted;
+            font-size: Theme.font-body;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: root.track.remark == "" ? "" : " · " + root.track.remark;
+            color: root.is-heard ? Theme.accent-text : Theme.text-muted;
+            font-size: Theme.font-small;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Toggle {
+            label: root.track.name;
+            on: root.track.on;
+            toggled(on) => { root.switched(on); }
+        }
+    }
+}
+
+/// What a recording lets hear. Every sound can be left out.
+export component SoundCard inherits Card {
+    gap: 6px;
+    HorizontalLayout {
+        Heading {
+            text: Texts.get("audio.recorded");
+            font-size: Theme.font-title;
+            horizontal-stretch: 1;
+        }
+        LinkButton {
+            text: Texts.get("audio.settings");
+            clicked => {
+                SettingsState.tab = SettingsState.sound-tab;
+                AppState.open(Page.settings);
+            }
+        }
+    }
+    for track[i] in SettingsState.tracks: SoundRow {
+        track: track;
+        switched(on) => { SettingsState.switch-track(i, on); }
+    }
+}

@@ -27,7 +27,7 @@ impl CodecContext {
 
     pub fn for_decoder(format: &TrackFormat) -> Result<(Self, *const ff::AVCodec)> {
         // SAFETY: the parameters are valid as long as the format.
-        let codec = unsafe { ff::avcodec_find_decoder((*format.as_ptr()).codec_id) };
+        let codec = find_decoder(unsafe { (*format.as_ptr()).codec_id });
         if codec.is_null() {
             return Err(MediaError::Unsupported("a format that cannot be played"));
         }
@@ -99,6 +99,23 @@ impl CodecContext {
             return Ok(false);
         }
         check(code, "read an encoded frame").map(|_| true)
+    }
+}
+
+/// Prefers the decoder that can use the graphics card. For AV1, FFmpeg would
+/// pick one that only uses the processor.
+fn find_decoder(codec: ff::AVCodecID) -> *const ff::AVCodec {
+    // SAFETY: FFmpeg only looks these up in its lists.
+    unsafe {
+        let own = match codec {
+            ff::AVCodecID::AV_CODEC_ID_AV1 => ff::avcodec_find_decoder_by_name(c"av1".as_ptr()),
+            _ => ptr::null(),
+        };
+        if own.is_null() {
+            ff::avcodec_find_decoder(codec)
+        } else {
+            own
+        }
     }
 }
 
@@ -197,5 +214,24 @@ pub(crate) fn rational(numerator: u32, denominator: u32) -> ff::AVRational {
     ff::AVRational {
         num: numerator as c_int,
         den: denominator as c_int,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_decoders_that_use_the_graphics_card() {
+        for (codec, name) in [
+            (ff::AVCodecID::AV_CODEC_ID_AV1, c"av1"),
+            (ff::AVCodecID::AV_CODEC_ID_H264, c"h264"),
+            (ff::AVCodecID::AV_CODEC_ID_HEVC, c"hevc"),
+        ] {
+            // SAFETY: descriptions of decoders are never freed, and their names
+            // end with a NUL.
+            let found = unsafe { CStr::from_ptr((*find_decoder(codec)).name) };
+            assert_eq!(found, name);
+        }
     }
 }

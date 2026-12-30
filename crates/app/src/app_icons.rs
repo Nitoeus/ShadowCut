@@ -1,11 +1,12 @@
 //! Finds something with the icon of a game: its shortcut, or its program.
 
-use std::collections::HashMap;
+use std::cell::LazyCell;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use shadowcut_config::replace_file;
-use shadowcut_platform::{ENGINE_ENDINGS, app_data_folder, find_program};
+use shadowcut_platform::{ENGINE_ENDINGS, app_data_folder, find_program, running_programs};
 
 use crate::clip_library::{Game, game_key};
 
@@ -31,12 +32,15 @@ static PROGRAMS: LazyLock<Mutex<HashMap<String, PathBuf>>> = LazyLock::new(|| {
 /// the window.
 pub fn find(games: &mut [Game]) {
     let mut programs = PROGRAMS.lock().unwrap_or_else(PoisonError::into_inner);
+    // Listing them takes a moment, so it is done once for all games, and only if
+    // one of them has no icon.
+    let running = LazyCell::new(running_programs);
     let mut is_new = false;
     for game in games {
         let known = programs.get(&game.key).filter(|path| path.is_file());
         game.icon = SHORTCUTS.get(&game.key).or(known).cloned();
         if game.icon.is_none()
-            && let Some(program) = program_of(&game.title)
+            && let Some(program) = program_of(&game.title, &running)
         {
             programs.insert(game.key.clone(), program.clone());
             game.icon = Some(program);
@@ -50,10 +54,11 @@ pub fn find(games: &mut [Game]) {
 }
 
 /// The running program of a game, which may also have the name of its engine.
-fn program_of(title: &str) -> Option<PathBuf> {
+fn program_of(title: &str, running: &HashSet<String>) -> Option<PathBuf> {
     let endings = [""].into_iter().chain(ENGINE_ENDINGS);
     endings
-        .map(|ending| format!("{title}{ending}"))
+        .map(|ending| format!("{title}{ending}").to_lowercase())
+        .filter(|name| running.contains(name))
         .find_map(|name| find_program(&name))
 }
 
@@ -101,6 +106,15 @@ fn is_shortcut(path: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn looks_only_for_programs_that_run() {
+        let own = std::env::current_exe().unwrap();
+        let title = own.file_stem().unwrap().to_string_lossy().to_uppercase();
+        assert_eq!(program_of(&title, &HashSet::new()), None);
+        let found = program_of(&title, &running_programs()).unwrap();
+        assert_eq!(found.file_name(), own.file_name());
+    }
 
     #[test]
     fn finds_shortcuts_by_the_key_of_their_game() {

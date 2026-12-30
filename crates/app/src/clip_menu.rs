@@ -56,7 +56,7 @@ pub fn connect(app: &App) {
             let paths = chosen_paths(app);
             editor::change_files(app, paths.clone(), move || {
                 for path in &paths {
-                    DraftStore::for_user().remove(path);
+                    DraftStore::for_user().remove_all(path);
                 }
                 in_window(clips_page::refresh);
                 (Vec::new(), Ok(()))

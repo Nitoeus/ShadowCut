@@ -15,7 +15,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-en-dark.png" />
-    <img src="docs/images/hero-en-light.png" alt="The clips of ShadowCut, sorted by game" width="1000" />
+    <img src="docs/images/hero-en-light.png" alt="The clips of ShadowCut next to the list of games" width="1000" />
   </picture>
 </p>
 
@@ -25,7 +25,7 @@
 
 ### Records and replays
 
-Press a key to record, or let instant replay keep the last moments ready and save them after they happened. Up to 240 FPS in H.264 or HEVC, encoded by the graphics card.
+Press a key to record, or let instant replay keep the last moments ready and save them after they happened. Up to 240 FPS in H.264 or HEVC, encoded by the graphics card. Pick one of four qualities and see how much room a minute needs, or set every value yourself.
 
 A small service does the work, so the window can stay closed while you play. A message in the corner tells what was saved; it is not part of the video.
 
@@ -38,7 +38,7 @@ A small service does the work, so the window can stay closed while you play. A m
 
 ### Every sound on its own track
 
-The game, Discord or any other app, the rest of the system and your microphone are recorded separately. Mute your friends later without losing the game. The first track has everything together, so every player and website plays all of it.
+The game, your microphone, Discord or any other app and the rest of the system are recorded separately, each with its own switch. Mute your friends later without losing the game. The first track has everything together, so every player and website plays all of it.
 
 Choose which microphone is recorded. It is open always, with a key, or only while a key is held.
 
@@ -115,7 +115,7 @@ ShadowCut looks for a newer version on GitHub when its window opens and once a d
 ## Security and privacy
 
 - No account, no tracking. Your videos never leave your computer.
-- ShadowCut goes online for two things: to look for updates on GitHub, and to ask the shops of Steam and Microsoft for the picture of a game that has none on your computer. Only the name of the game or its number there is sent. Settings, General turns the pictures off.
+- ShadowCut goes online for two things: to look for updates on GitHub, and to ask the shops of Steam and Microsoft for the picture of a game that has none on your computer. Only the name of the game or its number there is sent. Settings, **Look** turns the pictures off.
 - Nothing is injected into games. Windows itself delivers the picture and the sound.
 - Only the state of the hotkeys you chose is read. What you type is not recorded.
 - Instant replay keeps the last moments in a temporary file on your computer.

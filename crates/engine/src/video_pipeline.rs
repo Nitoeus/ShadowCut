@@ -3,7 +3,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use shadowcut_capture::{CaptureOptions, CaptureSession, Display, FramePacer, GpuDevice};
+use shadowcut_capture::{
+    CaptureError, CaptureOptions, CaptureSession, Display, FramePacer, GpuDevice,
+};
 use shadowcut_media::{ColorConverter, GpuFramePool, TrackFormat, VideoEncoder, VideoSettings};
 
 use crate::error::{EngineError, Result};
@@ -74,7 +76,7 @@ pub(crate) struct VideoPipeline {
 
 impl VideoPipeline {
     pub fn is_running(&self) -> bool {
-        !self.encoding.is_finished()
+        self.capture.is_running() && !self.encoding.is_finished()
     }
 
     pub fn counts(&self) -> FrameCounts {
@@ -83,11 +85,15 @@ impl VideoPipeline {
 
     /// Stops capturing, then encodes the frames still in the queue.
     pub fn stop(self) -> Result<FrameCounts> {
+        let had_monitor = self.capture.is_running();
         // Dropping the session also drops the queue's sender, which ends encoding.
         drop(self.capture);
         self.encoding
             .join()
             .map_err(|_| EngineError::ThreadCrashed("video"))??;
+        if !had_monitor {
+            return Err(CaptureError::MonitorMissing.into());
+        }
         Ok(*lock(&self.counts))
     }
 }

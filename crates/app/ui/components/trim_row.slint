@@ -17,7 +17,6 @@ component WideChoices inherits HorizontalLayout {
     spacing: Theme.space-s;
     alignment: space-between;
     Segments {
-        background: Theme.control;
         options: [Texts.get("viewer.lossless"), Texts.get("viewer.exact")];
         disabled: [ViewerState.encodes, false];
         index: ViewerState.is-lossless ? 0 : 1;
@@ -27,7 +26,6 @@ component WideChoices inherits HorizontalLayout {
         spacing: Theme.space-s;
         ChoiceName { text: "FPS"; }
         Segments {
-            background: Theme.control;
             options: [Texts.get("export.original"), "120", "60", "30"];
             disabled: ViewerState.useless-rates;
             index: ViewerState.lowers-rate ? ViewerState.fps-choice : 0;
@@ -120,7 +118,7 @@ export component TrimRow inherits VerticalLayout {
                     : ViewerState.encodes ? Texts.get("viewer.encodes")
                     : ViewerState.is-lossless ? Texts.get("viewer.lossless_hint")
                     : Texts.get("editor.exact_hint");
-                color: root.fits ? Theme.text-muted : Theme.danger;
+                color: root.fits ? Theme.text-muted : Theme.danger-text;
                 font-size: Theme.font-small;
                 overflow: elide;
             }

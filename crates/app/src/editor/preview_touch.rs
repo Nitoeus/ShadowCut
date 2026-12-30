@@ -21,7 +21,7 @@ pub fn connect(app: &App) {
 impl Session {
     /// The picture at the playhead, and the time of the footage. After the end,
     /// the last picture remains.
-    fn seen_picture(&self) -> Option<(&PicturePiece, i64)> {
+    pub(super) fn seen_picture(&self) -> Option<(&PicturePiece, i64)> {
         let edit = self.edit();
         let time = self.position.min(edit.length() - 1);
         let (span, piece) = edit.picture_at(time)?;

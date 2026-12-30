@@ -8,6 +8,7 @@ use crate::error::{MediaError, Result, check};
 use crate::ffmpeg::{CodecContext, Frame};
 use crate::gpu_frames::hardware_device;
 use crate::reader::MediaReader;
+use crate::rotation::turned;
 use crate::track_format::TrackFormat;
 
 /// Pictures that callers may hold while decoding continues.
@@ -16,11 +17,14 @@ const HELD_FRAMES: i32 = 4;
 /// Decodes video with the graphics card, straight into video memory.
 pub struct VideoDecoder {
     context: CodecContext,
+    turns: u8,
 }
 
 /// A decoded NV12 picture in video memory.
 pub struct DecodedFrame {
     frame: Frame,
+    /// Quarter turns to the right that bring it upright.
+    turns: u8,
 }
 
 impl VideoDecoder {
@@ -36,7 +40,10 @@ impl VideoDecoder {
             ff::avcodec_open2(raw, decoder, ptr::null_mut())
         };
         check(code, "start the video decoder")?;
-        Ok(Self { context })
+        Ok(Self {
+            context,
+            turns: format.turns(),
+        })
     }
 
     /// Decodes the packet that `reader` read last.
@@ -66,8 +73,34 @@ impl VideoDecoder {
                 "video that the graphics card cannot decode",
             ));
         }
-        Ok(Some(DecodedFrame { frame }))
+        check_colors(colors(&frame))?;
+        Ok(Some(DecodedFrame {
+            frame,
+            turns: self.turns,
+        }))
     }
+}
+
+/// How the colors of a picture in video memory are stored.
+fn colors(frame: &Frame) -> ff::AVPixelFormat {
+    // SAFETY: pictures in video memory belong to a pool that describes them.
+    unsafe {
+        let pool = (*frame.as_ptr()).hw_frames_ctx.as_ref();
+        pool.map_or(ff::AVPixelFormat::AV_PIX_FMT_NONE, |pool| {
+            (*pool.data.cast::<ff::AVHWFramesContext>()).sw_format
+        })
+    }
+}
+
+/// Everything after the decoder expects 8 bits per color. Others would turn
+/// green or stay empty.
+fn check_colors(colors: ff::AVPixelFormat) -> Result<()> {
+    if colors == ff::AVPixelFormat::AV_PIX_FMT_NV12 {
+        return Ok(());
+    }
+    Err(MediaError::Unsupported(
+        "video in a color format that is not supported, such as 10-bit or HDR",
+    ))
 }
 
 impl DecodedFrame {
@@ -76,8 +109,18 @@ impl DecodedFrame {
         unsafe { (*self.frame.as_ptr()).pts }
     }
 
-    /// Width and height of the picture.
+    /// Width and height of the upright picture.
     pub fn size(&self) -> (u32, u32) {
+        turned(self.stored_size(), self.turns)
+    }
+
+    pub(crate) fn turns(&self) -> u8 {
+        self.turns
+    }
+
+    /// Width and height of the picture in its texture, where it may lie on its
+    /// side.
+    pub(crate) fn stored_size(&self) -> (u32, u32) {
         // SAFETY: the decoder filled in the frame.
         let frame = unsafe { &*self.frame.as_ptr() };
         (frame.width.max(0) as u32, frame.height.max(0) as u32)
@@ -114,4 +157,22 @@ unsafe extern "C" fn choose_video_memory(
         }
     }
     ff::AVPixelFormat::AV_PIX_FMT_NONE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_accepts_8_bits_per_color() {
+        assert!(check_colors(ff::AVPixelFormat::AV_PIX_FMT_NV12).is_ok());
+        for colors in [
+            ff::AVPixelFormat::AV_PIX_FMT_P010LE,
+            ff::AVPixelFormat::AV_PIX_FMT_VUYX,
+            ff::AVPixelFormat::AV_PIX_FMT_NONE,
+        ] {
+            let error = check_colors(colors).unwrap_err().to_string();
+            assert!(error.contains("not supported"), "{error}");
+        }
+    }
 }

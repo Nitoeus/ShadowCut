@@ -9,8 +9,10 @@ use shadowcut_media::{AudioEncoder, AudioFormat, TrackFormat};
 use shadowcut_platform::time_since_boot;
 
 use crate::error::{EngineError, Result};
+use crate::gap::was_asleep;
 use crate::outputs::Outputs;
 use crate::router::{Router, TrackSource};
+use crate::routing::AppFilter;
 
 pub(crate) const TRACK_BITRATE: u64 = 192_000;
 /// How often finished sound is encoded.
@@ -44,7 +46,7 @@ pub(crate) struct PreparedAudio {
 pub(crate) struct AudioPipeline {
     router: Router,
     stop: Sender<Duration>,
-    encoding: JoinHandle<shadowcut_media::Result<()>>,
+    encoding: JoinHandle<Result<()>>,
     heard: Heard,
 }
 
@@ -79,14 +81,21 @@ impl PreparedAudio {
             .collect()
     }
 
-    /// Starts recording sound. The first track gets the number `first_track`.
-    pub fn start(self, start: Duration, first_track: usize, outputs: &Outputs) -> AudioPipeline {
+    /// Starts recording sound, except that of the apps in `left_out`. The first
+    /// track gets the number `first_track`.
+    pub fn start(
+        self,
+        left_out: Vec<AppFilter>,
+        start: Duration,
+        first_track: usize,
+        outputs: &Outputs,
+    ) -> AudioPipeline {
         let sources: Vec<_> = self.tracks.iter().map(|(track, _)| track.clone()).collect();
         let encodings = self.into_encodings(first_track);
         let heard = Arc::clone(&encodings.heard);
         let mixers = encodings.tracks.iter().map(|(mixer, _)| Arc::clone(mixer));
         let routed = sources.into_iter().zip(mixers).collect();
-        let router = Router::start(routed, start, outputs.clone());
+        let router = Router::start(routed, left_out, start, outputs.clone());
         let (stop, stopped) = mpsc::channel();
         let outputs = outputs.clone();
         let encoding =
@@ -118,6 +127,7 @@ impl PreparedAudio {
             mix,
             sum: Mixer::new(),
             mixed: Vec::new(),
+            encoded: 0,
         }
     }
 }
@@ -140,8 +150,7 @@ impl AudioPipeline {
         let _ = self.stop.send(end);
         let result = self.encoding.join();
         drop(self.router);
-        result.map_err(|_| EngineError::ThreadCrashed("audio"))??;
-        Ok(())
+        result.map_err(|_| EngineError::ThreadCrashed("audio"))?
     }
 }
 
@@ -172,10 +181,17 @@ struct Encodings {
     mix: Option<Encoding>,
     sum: Mixer,
     mixed: Vec<f32>,
+    /// The position up to which all tracks are encoded.
+    encoded: i64,
 }
 
 impl Encodings {
-    fn encode_until(&mut self, end: i64, outputs: &Outputs) -> shadowcut_media::Result<()> {
+    /// Fails if the computer slept in the meantime, which ends the session.
+    fn encode_until(&mut self, end: i64, outputs: &Outputs) -> Result<()> {
+        if was_asleep(self.encoded, end, SAMPLE_RATE.into()) {
+            return Err(EngineError::Asleep);
+        }
+        self.encoded = self.encoded.max(end);
         let tracks = self.tracks.iter_mut().zip(&mut self.samples);
         for (((mixer, encoding), samples), heard) in tracks.zip(self.heard.iter()) {
             samples.clear();
@@ -195,7 +211,7 @@ impl Encodings {
         Ok(())
     }
 
-    fn finish(&mut self, outputs: &Outputs) -> shadowcut_media::Result<()> {
+    fn finish(&mut self, outputs: &Outputs) -> Result<()> {
         let tracks = self.tracks.iter_mut().map(|(_, encoding)| encoding);
         for encoding in tracks.chain(&mut self.mix) {
             encoding.finish(outputs)?;
@@ -209,7 +225,7 @@ fn encode_tracks(
     start: Duration,
     stopped: &Receiver<Duration>,
     outputs: &Outputs,
-) -> shadowcut_media::Result<()> {
+) -> Result<()> {
     let end = loop {
         match stopped.recv_timeout(ENCODE_INTERVAL) {
             Err(RecvTimeoutError::Timeout) => {
@@ -275,6 +291,23 @@ mod tests {
     #[test]
     fn a_single_sound_needs_no_mix() {
         assert_eq!([0, 1, 2, 5].map(track_count), [0, 1, 3, 6]);
+    }
+
+    #[test]
+    fn never_fills_the_time_asleep_with_silence() {
+        let sound = AudioTrack {
+            name: "Game".to_owned(),
+            source: TrackSource::Processes(Vec::new()),
+        };
+        let audio = PreparedAudio::new(&[sound], "").unwrap();
+        let outputs = Outputs::new(audio.formats().unwrap(), None);
+        let mut encodings = audio.into_encodings(0);
+        // Sound from before the start has nothing to encode.
+        encodings.encode_until(-SECOND, &outputs).unwrap();
+        encodings.encode_until(SECOND, &outputs).unwrap();
+        let after_waking = encodings.encode_until(3600 * SECOND, &outputs);
+        assert!(matches!(after_waking, Err(EngineError::Asleep)));
+        assert_eq!(encodings.samples[0].len() as i64, 2 * SECOND);
     }
 
     #[test]

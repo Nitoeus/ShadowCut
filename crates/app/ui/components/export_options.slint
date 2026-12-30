@@ -3,105 +3,14 @@ import { Theme } from "../theme.slint";
 import { Texts } from "../texts.slint";
 import { ExportState } from "../editor_state.slint";
 import { TitleBar } from "../title_bar_state.slint";
+import { Entry, Note, SoundOptions, VideoOptions } from "export_choices.slint";
 import { Floating } from "floating.slint";
 import { Segments } from "segments.slint";
-import { SizeChoice } from "size_choice.slint";
-import { Slider } from "slider.slint";
 import { Entrance } from "transition.slint";
-
-component Note inherits Text {
-    color: Theme.text-muted;
-    font-size: Theme.font-small;
-    wrap: word-wrap;
-}
-
-/// A name with its choice below, and what the choice means.
-component Entry inherits VerticalLayout {
-    in property <string> name;
-    in property <string> hint;
-    in property <color> hint-color: Theme.text-muted;
-
-    spacing: 6px;
-    Text {
-        text: root.name;
-        color: Theme.text;
-        font-size: 13px;
-        font-weight: 600;
-    }
-    @children
-    if root.hint != "": Note {
-        text: root.hint;
-        color: root.hint-color;
-    }
-}
-
-/// Options that share the whole width.
-component Choice inherits Entry {
-    in property <[string]> options;
-    in property <[bool]> disabled;
-    in property <int> index;
-    /// Choosing something else than the preset did.
-    in property <bool> is-custom;
-    callback chosen(index: int);
-
-    Segments {
-        background: Theme.control;
-        even: true;
-        options: root.options;
-        disabled: root.disabled;
-        index: root.index;
-        chosen(index) => {
-            root.chosen(index);
-            if (root.is-custom) {
-                ExportState.preset = 3;
-            }
-            ExportState.changed();
-        }
-    }
-}
-
-/// How much data the picture gets.
-component BitrateEntry inherits VerticalLayout {
-    property <int> lowest: 2;
-    property <int> highest: 60;
-    property <int> shown: ExportState.mbps != 0 ? ExportState.mbps : ExportState.source-mbps;
-
-    spacing: 6px;
-    HorizontalLayout {
-        Text {
-            text: Texts.get("export.bitrate");
-            color: Theme.text;
-            font-size: 13px;
-            font-weight: 600;
-            horizontal-stretch: 1;
-        }
-        Text {
-            text: ExportState.mbps != 0 ? ExportState.mbps + " Mbps" : Texts.get("export.original");
-            color: ExportState.mbps != 0 ? Theme.accent-text : Theme.text-muted;
-            font-size: 13px;
-            font-weight: 600;
-        }
-    }
-    Slider {
-        large: true;
-        active: ExportState.mbps != 0;
-        label: Texts.get("export.bitrate") + ": " + root.shown + " Mbps";
-        maximum: root.highest - root.lowest;
-        step: 1;
-        value: max(root.lowest, min(root.highest, root.shown)) - root.lowest;
-        changed-to(value) => {
-            ExportState.mbps = root.lowest + round(value);
-            ExportState.preset = 3;
-            ExportState.update-size();
-        }
-        released => { ExportState.changed(); }
-    }
-    Note { text: Texts.get("export.bitrate_hint"); }
-}
 
 /// What the file will be, always visible below the choices.
 component Summary inherits Rectangle {
-    background: Theme.control;
+    background: Theme.dark ? Theme.control : Theme.raised;
     border-radius: Theme.radius-group;
     VerticalLayout {
         padding: Theme.space-m;
@@ -125,133 +34,6 @@ component Summary inherits Rectangle {
     }
 }
 
-/// How a video is written.
-component VideoOptions inherits VerticalLayout {
-    property <bool> limited: ExportState.size-choice != 0;
-    property <bool> fits: !root.limited || ExportState.possible-sizes[ExportState.size-choice];
-    property <bool> lossless: ExportState.only-copy && !ExportState.encodes;
-
-    spacing: Theme.space-l;
-
-    Choice {
-        name: Texts.get("export.preset");
-        options: [
-            Texts.get("export.original"),
-            Texts.get("export.preset_share"),
-            Texts.get("export.preset_small"),
-            Texts.get("export.preset_custom"),
-        ];
-        index: ExportState.preset;
-        chosen(index) => { ExportState.apply-preset(index); }
-    }
-    if !root.limited: Choice {
-        name: Texts.get("export.codec");
-        hint: ExportState.codec-choice == 1 ? Texts.get("export.h264_hint")
-            : ExportState.codec-choice == 2 ? Texts.get("export.hevc_hint")
-            : "";
-        is-custom: true;
-        options: [Texts.get("export.original"), "H.264", "HEVC (H.265)"];
-        index: ExportState.codec-choice;
-        chosen(index) => { ExportState.codec-choice = index; }
-    }
-    if !root.limited: BitrateEntry { }
-    if !root.limited && ExportState.mbps != 0: Choice {
-        name: Texts.get("export.rate");
-        hint: ExportState.constant-rate ? Texts.get("export.cbr_hint") : Texts.get("export.vbr_hint");
-        is-custom: true;
-        options: [Texts.get("export.vbr"), Texts.get("export.cbr")];
-        index: ExportState.constant-rate ? 1 : 0;
-        chosen(index) => { ExportState.constant-rate = index == 1; }
-    }
-    Choice {
-        name: Texts.get("video.resolution");
-        is-custom: true;
-        options: [Texts.get("export.original"), "1440p", "1080p", "720p", "480p"];
-        disabled: ExportState.useless-heights;
-        index: ExportState.height-choice;
-        chosen(index) => { ExportState.height-choice = index; }
-    }
-    Choice {
-        name: Texts.get("export.fps");
-        is-custom: true;
-        options: [Texts.get("export.original"), "120", "60", "30"];
-        disabled: ExportState.useless-rates;
-        index: ExportState.fps-choice;
-        chosen(index) => { ExportState.fps-choice = index; }
-    }
-    Entry {
-        name: Texts.get("export.size");
-        hint: !root.limited ? "" : root.fits ? Texts.get("export.size_hint") : Texts.get("export.too_long");
-        hint-color: root.fits ? Theme.text-muted : Theme.danger;
-        SizeChoice {
-            even: true;
-            possible: ExportState.possible-sizes;
-            choice <=> ExportState.size-choice;
-            changed choice => {
-                // Presets choose the original size themselves.
-                if (self.choice != 0) {
-                    ExportState.preset = 3;
-                }
-                ExportState.changed();
-            }
-        }
-    }
-    Choice {
-        name: Texts.get("viewer.start_of_cut");
-        hint: !ExportState.can-copy ? Texts.get("editor.must_encode")
-            : ExportState.encodes ? Texts.get("export.encodes")
-            : root.lossless ? Texts.get("editor.fast_hint")
-            : Texts.get("editor.exact_hint");
-        options: [Texts.get("viewer.lossless"), Texts.get("viewer.exact")];
-        disabled: [ExportState.encodes, false];
-        index: root.lossless ? 0 : 1;
-        chosen(index) => {
-            // While it cannot be lossless, the earlier choice is kept.
-            if (!ExportState.encodes) {
-                ExportState.only-copy = index == 0;
-            }
-        }
-    }
-    Choice {
-        name: Texts.get("audio.sounds");
-        hint: root.limited ? ""
-            : ExportState.separate-sounds ? Texts.get("editor.separate_hint")
-            : Texts.get("editor.mixed_hint");
-        options: [Texts.get("export.one_track"), Texts.get("export.own_tracks")];
-        disabled: [false, root.limited];
-        index: ExportState.separate-sounds && !root.limited ? 1 : 0;
-        chosen(index) => { ExportState.separate-sounds = index == 1; }
-    }
-    if !root.limited: Choice {
-        name: Texts.get("export.sound_quality");
-        is-custom: true;
-        options: ["128 kbps", "192 kbps", "256 kbps"];
-        index: ExportState.sound-quality;
-        chosen(index) => { ExportState.sound-quality = index; }
-    }
-}
-
-/// How files with nothing but sound are written.
-component SoundOptions inherits VerticalLayout {
-    spacing: Theme.space-l;
-
-    Choice {
-        name: Texts.get("export.sound_format");
-        hint: ExportState.sound-format == 0 ? Texts.get("export.mp3_hint")
-            : ExportState.sound-format == 1 ? Texts.get("export.m4a_hint")
-            : Texts.get("export.wav_hint");
-        options: ["MP3", "M4A", "WAV"];
-        index: ExportState.sound-format;
-        chosen(index) => { ExportState.sound-format = index; }
-    }
-    Choice {
-        name: Texts.get("audio.sounds");
-        hint: ExportState.separate-files ? Texts.get("export.own_files_hint") : Texts.get("export.one_file_hint");
-        options: [Texts.get("export.one_file"), Texts.get("export.own_files")];
-        index: ExportState.separate-files ? 1 : 0;
-        chosen(index) => { ExportState.separate-files = index == 1; }
-    }
-}
 /// How the next file is written, below the button that opens this.
 export component ExportOptions inherits Rectangle {
     /// The panel was closed and is about to disappear.
@@ -303,7 +85,6 @@ export component ExportOptions inherits Rectangle {
                 Entry {
                     name: Texts.get("export.what");
                     Segments {
-                        background: Theme.control;
                         even: true;
                         options: [Texts.get("export.video"), Texts.get("export.sound_only")];
                         index: ExportState.sound-only ? 1 : 0;

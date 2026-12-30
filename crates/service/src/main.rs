@@ -10,6 +10,7 @@ mod plan;
 mod requests;
 mod silence;
 mod storage;
+mod system_events;
 mod tray;
 
 use std::sync::Arc;

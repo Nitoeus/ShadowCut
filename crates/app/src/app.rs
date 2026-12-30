@@ -21,10 +21,13 @@ use crate::editor::{self, EditorPage};
 use crate::export_choices;
 use crate::export_queue::{self, ExportQueue};
 use crate::folder_selection;
+use crate::leaving::{self, Leaving};
 use crate::live_preview::{self, LivePreviews};
 use crate::look;
 use crate::microphones;
+use crate::monitors;
 use crate::preview_sound::{self, PreviewSoundStore};
+use crate::recording;
 use crate::service::{self, ServiceLink};
 use crate::settings_page;
 use crate::title_bar;
@@ -53,6 +56,7 @@ pub struct App {
     pub viewer: Viewer,
     pub live_previews: LivePreviews,
     pub exports: ExportQueue,
+    pub leaving: Leaving,
     pub deletions: Deletions,
     pub game_colors: GameColors,
     pub preview_sound: PreviewSoundStore,
@@ -93,6 +97,7 @@ pub fn run() -> Result<()> {
         viewer: Viewer::default(),
         live_previews: LivePreviews::default(),
         exports: ExportQueue::default(),
+        leaving: Leaving::default(),
         deletions: Deletions::default(),
         game_colors: GameColors::default(),
         preview_sound: PreviewSoundStore::default(),
@@ -106,6 +111,7 @@ pub fn run() -> Result<()> {
 
     app.ui.set_name(app_name().into());
     app.connect_callbacks();
+    recording::connect(&app);
     title_bar::connect(&app);
     settings_page::connect(&app);
     clips_page::connect(&app);
@@ -119,6 +125,7 @@ pub fn run() -> Result<()> {
     look::connect(&app);
     export_choices::connect(&app);
     export_queue::connect(&app);
+    leaving::connect(&app);
     live_preview::connect(&app);
     preview_sound::connect(&app);
     update::connect(&app);
@@ -195,6 +202,7 @@ impl App {
                 });
             }
             if page == Page::Settings {
+                with_app(monitors::find);
                 with_app(microphones::find);
             } else {
                 with_app(clips_page::refresh);
@@ -224,8 +232,8 @@ impl App {
             .global::<AppState>()
             .set_connection(Connection::Connecting);
         std::thread::spawn(|| {
-            if let Err(error) = service::start() {
-                in_window(move |app| app.toasts.problem(app, "record.offline", &error));
+            if let Err(failure) = service::start() {
+                in_window(move |app| app.toasts.problem(app, "record.offline", failure.reason()));
             }
         });
     }
@@ -240,8 +248,7 @@ impl App {
             return;
         };
         state.set_connection(Connection::Online);
-        state.set_recording(status.recording_seconds.is_some());
-        state.set_recording_time(clock(status.recording_seconds.unwrap_or(0)).into());
+        recording::show(self, &status);
         state.set_replay_running(status.replay_running);
         state.set_microphone_open(status.microphone_open);
 
@@ -256,8 +263,9 @@ impl App {
             && let Some(notice) = status.notice
             && notice.kind != NoticeKind::RecordingStarted
         {
-            let changes_clips = notice.kind != NoticeKind::MomentMarked;
-            if changes_clips && !notice.kind.is_problem() {
+            // A recording may end with a problem and still leave a file.
+            let has_file = !notice.kind.is_problem() || notice.file.is_some();
+            if has_file && notice.kind != NoticeKind::MomentMarked {
                 clips_page::refresh(self);
             }
             self.toasts.notice(self, notice);
