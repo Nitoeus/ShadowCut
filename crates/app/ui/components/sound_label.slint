@@ -12,7 +12,7 @@ component SoundToggle inherits IconToggle {
 }
 
 /// The name of a sound and everything that changes it as a whole. The slider
-/// appears below the mouse, so the names have all the room otherwise.
+/// takes the place of the name below the mouse, so the buttons never move.
 export component SoundLabel inherits Rectangle {
     in property <SoundRow> sound;
     in property <int> index;
@@ -21,7 +21,8 @@ export component SoundLabel inherits Rectangle {
     in-out property <int> follow <=> grip.follow;
 
     property <color> tint: Theme.sound(root.sound.kind, root.sound.brand);
-    property <bool> has-slider: hover.has-hover || volume.pressed || volume.has-focus;
+    // Not while the row is dragged, which needs its name.
+    property <bool> has-slider: (hover.has-hover && root.target < 0) || volume.pressed || volume.has-focus;
     property <bool> has-percent: root.width >= 180px;
 
     border-radius: Theme.radius;
@@ -45,20 +46,23 @@ export component SoundLabel inherits Rectangle {
                 alignment: center;
                 Dot { background: root.sound.silenced ? Theme.control-hover : root.tint; }
             }
-            Text {
-                text: root.sound.name;
-                color: root.sound.silenced ? Theme.text-muted : Theme.text;
-                font-size: 13px;
-                vertical-alignment: center;
+            Rectangle {
                 horizontal-stretch: 1;
                 min-width: 40px;
-                overflow: elide;
-            }
-            VerticalLayout {
-                alignment: center;
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    visible: !root.has-slider;
+                    text: root.sound.name;
+                    color: root.sound.silenced ? Theme.text-muted : Theme.text;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
                 volume := Slider {
+                    x: 0;
                     // The keyboard must be able to find it at any time.
-                    width: root.has-slider ? max(56px, root.width * 0.28) : 1px;
+                    width: root.has-slider ? parent.width : 1px;
                     opacity: root.has-slider ? 1 : 0;
                     label: Texts.get("editor.volume") + ": " + root.sound.name;
                     value: root.sound.volume;

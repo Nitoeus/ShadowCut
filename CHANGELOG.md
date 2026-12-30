@@ -1,5 +1,15 @@
 # Changelog · Sürüm geçmişi
 
+## ShadowCut 1.6.1
+
+### English
+
+- **Fixed, editor:** the button that mutes a sound no longer slips under the timeline when the mouse is on its row; the volume slider now takes the place of the name
+
+### Türkçe
+
+- **Düzeltildi, düzenleyici:** fare satırın üstündeyken sesi kapatma düğmesi artık zaman çizelgesinin altına kaymaz; ses kaydırıcısı ismin yerinde açılır
+
 ## ShadowCut 1.6.0
 
 ### English
